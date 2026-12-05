@@ -851,6 +851,22 @@ DuckDuckGo image search requires a session token (VQD) extracted from an initial
 
 DuckDuckGo answered the request with HTTP 429 or 403 (see [Rate limit and refusals](#rate-limit-and-refusals-http-429-403-400)). Treat it like the [bot-detection challenge](#search-returns-a-bot-detection-challenge-error): wait, and reduce how often the node runs — an immediate retry only adds to the requests DuckDuckGo is refusing.
 
+### Using a proxy
+
+The node has no proxy option. Its search requests are made with axios, which reads the standard proxy environment variables of the n8n process, so a proxy is set where n8n starts (for example `-e HTTPS_PROXY=http://proxy.example:3128` for a container) and applies to every node of that n8n, not to this one alone. A proxy changes the IP address DuckDuckGo sees, which is the address a [bot-detection block](#bot-detection-challenge-rate-limiting) is tied to; a proxy that many people share is blocked sooner, not later.
+
+What was checked (a local test against a loopback HTTP proxy, with axios 1.20.0, the version installed for this release; no request reached DuckDuckGo):
+
+| Environment | Request to an `https://` address |
+|---|---|
+| `HTTPS_PROXY` or `https_proxy` | goes through the proxy |
+| `ALL_PROXY` | goes through the proxy |
+| `HTTP_PROXY` alone | does not apply: DuckDuckGo is reached over `https` |
+| `NO_PROXY` containing the host | goes direct |
+| none of them | goes direct |
+
+Only `http://` proxies were tried. SOCKS proxies are not supported through these variables. Fetch Page Content applies its own address checks, which change when a proxy is configured; see [Privacy & Security](#-privacy--security).
+
 ### Web search returns parser failure error
 
 DuckDuckGo may have changed its HTML page structure. This means the node's result extractor cannot parse the page. This is a known fragility of HTML-based scraping. Please open a GitHub issue if this persists.
@@ -915,7 +931,7 @@ Extraction runs in a worker thread, one page at a time, with a 10-second limit p
 - **No API key required**: This node makes direct requests to DuckDuckGo's public search endpoints. No account or API key is needed.
 - **No analytics or telemetry**: This node contains no telemetry or analytics code. No query data, result data, or execution metadata is sent to any analytics or telemetry service. Search requests go to DuckDuckGo only.
 - **No credentials registered**: The n8n credential registry for this package is empty. n8n will not prompt for any DuckDuckGo credentials.
-- **Direct requests only (by default)**: Search requests go directly to DuckDuckGo (`duckduckgo.com`, `html.duckduckgo.com`, `i.js`). No third-party search API, proxy, or intermediary is involved. The one exception is the opt-in Fetch Page Content feature below.
+- **Direct requests only (by default)**: Search requests go directly to DuckDuckGo (`duckduckgo.com`, `html.duckduckgo.com`, `i.js`). No third-party search API or intermediary is involved, and the node has no proxy of its own: the only proxy that can sit in between is one you configure for the whole n8n process (see [Using a proxy](#using-a-proxy)). The one exception to direct requests to DuckDuckGo is the opt-in Fetch Page Content feature below.
 - **Optional page-content fetch (off by default)**: If you enable **Fetch Page Content** (Web or News Search), the node additionally requests each fetched result's page from its own third-party server to extract text. This is the only path that contacts non-DuckDuckGo hosts, and it is disabled unless you turn it on. See [Page Content Extraction](#-page-content-extraction).
 - **Outbound fetches are restricted**: the page-fetching features refuse non-`http(s)` schemes, any private, loopback, link-local or otherwise reserved address (including cloud instance metadata), names that only resolve inside a network (a single label such as `n8n` or `redis`, `localhost.` with a trailing dot, and endings such as `.local`, `.internal`, `.lan`, `.svc`), and any public-looking name that **resolves** to such an address at the moment the connection is made. Every redirect hop is checked the same way. This holds even when an AI Agent chooses the URL. With a proxy configured in the environment (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`) the proxy resolves the target itself, so the check of the resolved address is not made: do not point the node at a proxy that reaches your internal network.
 - **No disk storage**: The node does not write queries or results to disk. Optional in-memory caching may temporarily keep results for the configured cache TTL (default 5 minutes) within the running n8n process.
