@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Dependencies: axios 1.21.1, and linkedom stays on 0.18.12.** axios 1.21.1 raises its `follow-redirects` floor to fix a published CVE; proxy behaviour was checked against 1.20.0 and is the same (HTTPS_PROXY, https_proxy and ALL_PROXY route, NO_PROXY exempts, HTTP_PROXY alone does not apply to https). linkedom 0.18.13 and later need css-select 7, which is ESM-only and requires Node 20.19 or later; with it the test runner cannot load the page extraction code and the package would stop loading on Node 18 and early Node 20 (the package says Node 18 or later). Dependabot is told to skip those versions until the Node floor is raised on purpose.
+
 - **README: a section on using a proxy, and the privacy line no longer says that no proxy can be involved.** The node still has no proxy option (the old one never worked and stays removed). Its search requests go through axios, which follows `HTTPS_PROXY`, `https_proxy`, `ALL_PROXY` and `NO_PROXY` of the n8n process; this was checked locally against a loopback HTTP proxy, and the new section says what was and was not tried (no SOCKS). No code change.
 
 - **README: the table of examples links the published templates correctly.** Example 11 is now in n8n's template library ([n8n.io/workflows/22421](https://n8n.io/workflows/22421), approved 2026-11-10) and example 9 is linked too ([n8n.io/workflows/21675](https://n8n.io/workflows/21675)). Example 5 no longer claims a published template: n8n.io/workflows/20413 was taken off the library on 2026-10-20 and answers 404; example 11 is the fuller version of it.
