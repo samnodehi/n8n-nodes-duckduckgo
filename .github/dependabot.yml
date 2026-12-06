@@ -17,6 +17,12 @@ updates:
       # supports v10 with flat config.
       - dependency-name: "eslint"
         versions: [">=10.0.0"]
+      # linkedom 0.18.13 and later depend on css-select 7, which is ESM-only and
+      # needs Node 20.19 or later: Jest cannot load it (every suite that imports
+      # pageContent fails) and the package supports Node 18. Stay on 0.18.12
+      # until the Node floor and the test setup are moved on purpose.
+      - dependency-name: "linkedom"
+        versions: [">=0.18.13"]
       # TypeScript 6 and the Jest 30 family are deferred for now (bleeding-edge
       # dev-tooling majors); upgrade them deliberately, not via automated PRs.
       - dependency-name: "typescript"
