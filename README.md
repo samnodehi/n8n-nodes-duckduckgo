@@ -148,6 +148,14 @@ Searches DuckDuckGo images and returns image metadata.
 | `imageQuery` | string | required | Image search terms |
 | `maxResults` | number | 10 | How many results to ask for (1–100). An upper bound, not a promise — DuckDuckGo may simply have fewer |
 | `safeSearch` | options | Strict | `Strict`, `Moderate`, or `Off` |
+| `timeFilter` | options | Any Time | **Time Period**: `Day`, `Week`, `Month` or `Year`; empty is any time. These are not the values of the Web Search option of the same name (`d`, `w`, `m`, `y`) |
+| `sizeFilter` | options | Any Size | **Size**: `Small`, `Medium`, `Large` or `Wallpaper` |
+| `colorFilter` | options | Any Color | **Color**: `Monochrome` (shown as Black and White), `Red`, `Orange`, `Yellow`, `Green`, `Blue`, `Purple`, `Pink`, `Brown`, `Black`, `Gray`, `Teal` or `White` |
+| `typeFilter` | options | Any Type | **Image Type**: `photo`, `clipart`, `gif`, `transparent` or `line` |
+| `layoutFilter` | options | Any Layout | **Layout**: `Square`, `Tall` or `Wide` |
+| `licenseFilter` | options | Any License | **License**: `Public`, `Share`, `ShareCommercially`, `Modify` or `ModifyCommercially` (public domain; free to share and use; the same commercially; free to modify, share and use; the same commercially) |
+
+**The filters are asked of DuckDuckGo; the node does not apply them.** They combine, so an image has to fit all of them, and the list that comes back is shorter than `maxResults` or empty when little fits (one test query with all six set returned nothing). An empty answer then carries `filtersRequested` (the filters that were set) and a hint on the output, and `filtersRequested` is also in the raw result. A value outside the lists above is an error before any request, because DuckDuckGo does not reject an unknown value, it returns the unfiltered list. What was checked: each value changed the result list of live searches (2026-12-06), and for layout, Small, Wallpaper, `gif` and `transparent` the images moved the way the name says (shape, width, share of gif and png files). For the colors, time periods and licenses, a different list is all that was seen; the node does not check that an image has the color, or that the license label is right, so read the license at the source page before you reuse an image. `Large` changes the list only a little, because DuckDuckGo's unfiltered list is already mostly large images (it changed 22%, 16% and 4% of the images for three test queries, and it is a size band, not "at least large"); `photo` changed 11% of the images for one query and 78% for another. Hiding AI-generated images is not offered: the one parameter tried for it (`kbj=1`, the setting the DuckDuckGo app uses) changed almost nothing for one test query (92 of 93 images the same), so there is no evidence that this endpoint honours it.
 
 **Example:**
 
@@ -422,7 +430,7 @@ This uses DuckDuckGo's suggestion endpoint, which needs no VQD token and returns
 |-----------|-----------------|
 | Web Search | `useSearchOperators`, `searchOperators`, `timeFilter` (`d`, `w`, `m`, `y`), `fetchPageContent` (+ `pageContentMaxResults`, `pageContentMaxLength`, `pageContentTimeout`) |
 | News Search | `timePeriod` (`d`, `w`, `m`, `y`), `fetchPageContent` (+ `pageContentMaxResults`, `pageContentMaxLength`, `pageContentTimeout`) |
-| Image Search | *(none beyond common)* |
+| Image Search | `timeFilter` (`Day`, `Week`, `Month`, `Year`), `sizeFilter`, `colorFilter`, `typeFilter`, `layoutFilter`, `licenseFilter` (values in [Image Search](#image-search)) |
 | Video Search | *(none beyond common)* |
 | Extract Page Content | `url`, `pageContentMaxLength`, `pageContentTimeout`, `includePageMetadata` |
 | Instant Answer | `instantAnswerQuery` |
@@ -470,6 +478,8 @@ Cache is in-memory only and is not shared across n8n worker processes or restart
 | `height` | number | Image height in pixels |
 | `source` | string | Source page URL where the image was found |
 | `sourceType` | string | Always `"image"` |
+
+When an Image Search with filters finds nothing, the single output item also has `filtersRequested` (an object with the filters that were set), `count: 0` and `results: []`.
 
 ### News Search
 
@@ -793,7 +803,7 @@ The following UI options were removed because they had no effect on execution or
 | `reliabilitySettings` | The reliability manager was initialised but search calls were never wrapped with retry or circuit-breaker logic |
 | Separate `searchFilters` collection | The UI collection was exposed but never read or applied |
 | Web Search `timePeriod` | The date-filter parameter was not included in the web search request body. **Since 32.19.0** Web Search has a working Time Period, stored as `timeFilter`; an old `timePeriod` in saved JSON is still ignored |
-| Image filter options (`size`, `color`, `type`, `layout`) | The `i.js` filter parameter is undocumented; smoke testing showed unreliable/silent behavior |
+| Image filter options (`size`, `color`, `type`, `layout`) | The `i.js` filter parameter is undocumented; smoke testing showed unreliable/silent behavior. **Since the Image Search filters were added** (see [Image Search](#image-search)) they exist again under new names, with every value tried once against the live endpoint and checked by the node against a fixed list. The new names are (`sizeFilter`, `colorFilter`, `typeFilter`, `layoutFilter`, plus `timeFilter` and `licenseFilter`); an old `size`, `color`, `type` or `layout` in saved JSON is still ignored |
 | Video filter options (`duration`, `resolution`, `publishedTime`) | Removed with the reliability and filter cleanup |
 | Top-level `locale` option | Redundant with each operation's `Region` option; the per-operation Region (or the `wt-wt` default) is used instead |
 
