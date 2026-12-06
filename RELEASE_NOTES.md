@@ -1,3 +1,25 @@
+# v32.20.0 — Image Search filters, and errors after the first item
+
+**Release Date:** 2026-12-06
+
+**Update if you want to limit image results by period, size, color, type, layout or license, or if you search several items at once and a wrong value in one item used to fail the whole run.** Nothing changes for a workflow that does not use a filter.
+
+---
+
+## What changed
+
+- **Image Search has six optional filters:** Time Period (Day, Week, Month, Year), Size (Small, Medium, Large, Wallpaper), Color (13 values), Image Type (photo, clipart, gif, transparent, line), Layout (Square, Tall, Wide) and License (Public, Share, ShareCommercially, Modify, ModifyCommercially). They are stored as `timeFilter`, `sizeFilter`, `colorFilter`, `typeFilter`, `layoutFilter` and `licenseFilter`, all empty (any) by default. They combine, so an image has to fit all of them, and the list is shorter than Maximum Results or empty when little fits; then the output item carries `filtersRequested` and a hint says so.
+- **Every value was tried against DuckDuckGo before it was added**, because DuckDuckGo does not reject an unknown value, it returns the unfiltered list. Each value changed the result list. For layout, Small, Wallpaper, `gif` and `transparent` the images moved the way the name says; for the colors, periods and licenses only a different list was seen (the node does not check that an image has the color or that a license label is right, so read the license at the source before you reuse an image). `Large` changes the list only a little and `photo` depends on the query. A value outside the lists (from an expression or a tool input) is an error before any request. The details and numbers are in the README and the CHANGELOG.
+- **Fixed:** an error in an item after the first (for example a wrong filter or Time Period value that differs per item) used to throw inside the error handler and fail every item. Now only that item becomes an error item, with its input data; its `success`, `error` and `operation` fields describe the failure even when the input item has fields of the same name.
+- **Dependencies:** axios 1.21.1 (raises its follow-redirects floor for a published CVE; proxy behaviour re-tested, unchanged). linkedom stays on 0.18.12 because 0.18.13 and later need an ESM-only package that Node 18 and early Node 20 cannot load.
+- **README:** a section on using a proxy.
+
+## What you might notice
+
+Nothing, until you choose a filter; then fewer results, or none. The old options `size`, `color`, `type`, `layout` and `timePeriod` in saved workflows are still ignored, so no saved workflow starts to filter. Not added: hiding AI-generated images (the one parameter tried changed almost nothing) and video filters.
+
+---
+
 # v32.19.2 — Documentation: two new examples in the README
 
 **Release Date:** 2026-11-04
