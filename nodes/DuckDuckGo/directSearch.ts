@@ -10,6 +10,7 @@ import { assertNotChallenged } from './challengeDetection';
 import { getCooldownReason } from './challengeCooldown';
 import { extractVqd } from './vqdExtraction';
 import { DuckDuckGoError, DuckDuckGoErrorType } from './errors';
+import { buildImageFilterParam, ImageFilters } from './imageFilters';
 
 /**
  * Wraps a failed request in the error class n8n renders best.
@@ -255,6 +256,8 @@ export async function directImageSearch(node: INode, query: string, options: {
   locale?: string;
   safeSearch?: string;
   maxResults?: number;
+  /** Already validated by validateImageFilters. The token does not depend on them, so a stored one still serves. */
+  filters?: ImageFilters;
 } = {}, vqdHint?: string): Promise<{ results: DirectImageResult[]; vqd: string }> {
   const cooling = getCooldownReason();
   if (cooling) {
@@ -305,7 +308,7 @@ export async function directImageSearch(node: INode, query: string, options: {
         o: 'json',
         q: query,
         vqd: token,
-        f: ',,,,,',
+        f: buildImageFilterParam(options.filters),
         p: options.safeSearch === 'strict' ? '1' : options.safeSearch === 'moderate' ? '-1' : '-2',
       });
 

@@ -16,6 +16,7 @@ import { searchNews, searchVideos } from './newsVideoSearch';
 
 // Import our direct search implementations
 import { directWebSearch, directImageSearch, getSafeSearchString } from './directSearch';
+import { validateImageFilters, hasImageFilters, ImageFilters } from './imageFilters';
 import { takeStoredVqd, storeVqd } from './vqdStore';
 import { applyRankingRules, rulesFromOptions, rankingRulesProperty } from './resultRanking';
 import { collectPages, Shortfall } from './resultPagination';
@@ -834,6 +835,107 @@ export class DuckDuckGo implements INodeType {
               }
             ],
           },
+          // The filters below are asked of DuckDuckGo, not applied by the node: the
+          // list it returns is shorter, and can be empty, when nothing fits. Each
+          // value was checked against the live endpoint (see imageFilters.ts).
+          {
+            displayName: 'Time Period',
+            name: 'timeFilter',
+            type: 'options',
+            default: '',
+            description: 'Only images DuckDuckGo found in this period. Fewer results can come back, or none.',
+            // eslint-disable-next-line n8n-nodes-base/node-param-options-type-unsorted-items -- ordered by size, period or permission, with Any first
+            options: [
+              { name: 'Any Time', value: '', description: 'No restriction' },
+              { name: 'Past Day', value: 'Day' },
+              { name: 'Past Week', value: 'Week' },
+              { name: 'Past Month', value: 'Month' },
+              { name: 'Past Year', value: 'Year' },
+            ],
+          },
+          {
+            displayName: 'Size',
+            name: 'sizeFilter',
+            type: 'options',
+            default: '',
+            description: 'Limit the images to a size class chosen by DuckDuckGo',
+            // eslint-disable-next-line n8n-nodes-base/node-param-options-type-unsorted-items -- ordered by size, period or permission, with Any first
+            options: [
+              { name: 'Any Size', value: '', description: 'No restriction' },
+              { name: 'Small', value: 'Small' },
+              { name: 'Medium', value: 'Medium' },
+              { name: 'Large', value: 'Large' },
+              { name: 'Wallpaper', value: 'Wallpaper', description: 'Very large images, such as screen backgrounds' },
+            ],
+          },
+          {
+            displayName: 'Color',
+            name: 'colorFilter',
+            type: 'options',
+            default: '',
+            description: 'Limit the images to a dominant color chosen by DuckDuckGo',
+            options: [
+              { name: 'Any Color', value: '', description: 'No restriction' },
+              { name: 'Black', value: 'Black' },
+              { name: 'Black and White', value: 'Monochrome' },
+              { name: 'Blue', value: 'Blue' },
+              { name: 'Brown', value: 'Brown' },
+              { name: 'Gray', value: 'Gray' },
+              { name: 'Green', value: 'Green' },
+              { name: 'Orange', value: 'Orange' },
+              { name: 'Pink', value: 'Pink' },
+              { name: 'Purple', value: 'Purple' },
+              { name: 'Red', value: 'Red' },
+              { name: 'Teal', value: 'Teal' },
+              { name: 'White', value: 'White' },
+              { name: 'Yellow', value: 'Yellow' },
+            ],
+          },
+          {
+            displayName: 'Image Type',
+            name: 'typeFilter',
+            type: 'options',
+            default: '',
+            description: 'Limit the images to one kind',
+            // eslint-disable-next-line n8n-nodes-base/node-param-options-type-unsorted-items -- ordered by size, period or permission, with Any first
+            options: [
+              { name: 'Any Type', value: '', description: 'No restriction' },
+              { name: 'Photo', value: 'photo' },
+              { name: 'Clipart', value: 'clipart' },
+              { name: 'Animated GIF', value: 'gif' },
+              { name: 'Transparent', value: 'transparent', description: 'Images with a transparent background' },
+              { name: 'Line Drawing', value: 'line' },
+            ],
+          },
+          {
+            displayName: 'Layout',
+            name: 'layoutFilter',
+            type: 'options',
+            default: '',
+            description: 'Limit the images to a shape',
+            options: [
+              { name: 'Any Layout', value: '', description: 'No restriction' },
+              { name: 'Square', value: 'Square' },
+              { name: 'Tall', value: 'Tall' },
+              { name: 'Wide', value: 'Wide' },
+            ],
+          },
+          {
+            displayName: 'License',
+            name: 'licenseFilter',
+            type: 'options',
+            default: '',
+            description: 'Limit the images to a usage license as DuckDuckGo labels it. Check the license at the source before you reuse an image: the label is DuckDuckGo\'s, not a legal statement.',
+            // eslint-disable-next-line n8n-nodes-base/node-param-options-type-unsorted-items -- ordered by size, period or permission, with Any first
+            options: [
+              { name: 'Any License', value: '', description: 'No restriction' },
+              { name: 'Public Domain', value: 'Public' },
+              { name: 'Free to Share and Use', value: 'Share' },
+              { name: 'Free to Share and Use Commercially', value: 'ShareCommercially' },
+              { name: 'Free to Modify, Share and Use', value: 'Modify' },
+              { name: 'Free to Modify, Share and Use Commercially', value: 'ModifyCommercially' },
+            ],
+          },
           {
             displayName: 'Return Raw Results',
             name: 'returnRawResults',
@@ -1509,7 +1611,18 @@ export class DuckDuckGo implements INodeType {
             safeSearch?: number;
             region?: string;
             returnRawResults?: boolean;
-          };
+          } & ImageFilters;
+
+          // The options are lists, but an expression or a tool input can give any
+          // text, and DuckDuckGo does not reject an unknown filter value: it
+          // answers with the unfiltered list. So a value outside the tables is an
+          // error here, before the cache and before any request.
+          const imageFilterCheck = validateImageFilters(imageSearchOptions);
+          if (imageFilterCheck.error) {
+            throw new NodeOperationError(this.getNode(), imageFilterCheck.error, { itemIndex });
+          }
+          const imageFilters = imageFilterCheck.filters;
+          const imageFiltersSet = hasImageFilters(imageFilters);
 
           const searchOptions: SearchOptions = {
             safeSearch: getSafeSearchType(imageSearchOptions.safeSearch ?? DEFAULT_PARAMETERS.SAFE_SEARCH),
@@ -1525,6 +1638,8 @@ export class DuckDuckGo implements INodeType {
             query: imageQuery,
             options: searchOptions,
             maxResults: imageSearchOptions.maxResults ?? DEFAULT_PARAMETERS.MAX_RESULTS,
+            // Only when one is set, so a search without filters keeps the key it had
+            ...(imageFiltersSet ? { filters: imageFilters } : {}),
           });
 
 
@@ -1579,6 +1694,7 @@ export class DuckDuckGo implements INodeType {
                   locale: searchOptions.locale || DEFAULT_PARAMETERS.REGION,
                   safeSearch: getSafeSearchString(imageSearchOptions.safeSearch ?? DEFAULT_PARAMETERS.SAFE_SEARCH),
                   maxResults: undefined, // Let it fetch all available results
+                  filters: imageFilters,
                 },
                 storedVqd, // undefined when none is held; directImageSearch refetches on a stale one
               );
@@ -1628,6 +1744,15 @@ export class DuckDuckGo implements INodeType {
             }
 
             if (!result || !result.results || !result.results.length) {
+              // An empty list with filters set is easy to take for a broken search,
+              // so the hint says what was asked and that fewer filters may find more.
+              if (imageFiltersSet) {
+                const message = `No images matched the filters (${Object.entries(imageFilters).map(([k, v]) => `${k.replace(/Filter$/, '')}: ${v}`).join(', ')}). Remove a filter to widen the search.`;
+                this.logger.warn(message, { query: imageQuery });
+                if (typeof this.addExecutionHints === 'function') {
+                  this.addExecutionHints({ message, type: 'warning', location: 'outputPane' });
+                }
+              }
               // Log empty results if debug is enabled
               if (debugMode) {
                 const logEntry = createLogEntry(
@@ -1645,6 +1770,7 @@ export class DuckDuckGo implements INodeType {
                   query: imageQuery,
                   count: 0,
                   results: [],
+                  ...(imageFiltersSet ? { filtersRequested: imageFilters } : {}),
                   ...(debugMode ? { requestOptions: searchOptions, fromCache: result !== undefined } : {}),
                 },
                 pairedItem: {
@@ -1660,6 +1786,7 @@ export class DuckDuckGo implements INodeType {
                     success: true,
                     query: imageQuery,
                     result,
+                    ...(imageFiltersSet ? { filtersRequested: imageFilters } : {}),
                     ...(debugMode ? { requestOptions: searchOptions, fromCache: result !== undefined } : {}),
                   },
                   pairedItem: {
@@ -2482,13 +2609,18 @@ export class DuckDuckGo implements INodeType {
 
           returnData.push({
             json: {
+              // The input first, so that a field of the input called success, error or
+              // operation (the output of an earlier DuckDuckGo node has success) cannot
+              // turn the failure into a success.
+              // getInputData takes the index of an input, not of an item: asking it for
+              // item 1 returned nothing and this line threw, failing every item.
+              ...items[itemIndex].json,
               success: false,
               error: errorMessage,
               operation,
               ...(debugMode ? {
                 errorDetails: error instanceof Error ? error.stack : String(error)
               } : {}),
-              ...this.getInputData(itemIndex)[0].json,
             },
             pairedItem: {
               item: itemIndex,

@@ -403,6 +403,70 @@ describe('directImageSearch', () => {
       expect(secondCallUrl).toContain('p=1'); // strict = '1'
     });
 
+    describe('the filter parameter f', () => {
+      const fOf = (callIndex: number) => new URL((mockedAxios.get as jest.Mock).mock.calls[callIndex][0] as string).searchParams.get('f');
+
+      it('is six empty positions without filters, as it always was', async () => {
+        mockedAxios.get = jest
+          .fn()
+          .mockResolvedValueOnce({ status: 200, data: IMAGE_PAGE_HTML_REGEX_VQD })
+          .mockResolvedValueOnce({ status: 200, data: IMAGE_JS_RESPONSE });
+
+        await directImageSearch(TEST_NODE, 'cats');
+        expect(fOf(1)).toBe(',,,,,');
+        expect((mockedAxios.get as jest.Mock).mock.calls[1][0]).toContain('f=%2C%2C%2C%2C%2C');
+      });
+
+      it('carries each filter in its own position of the i.js request', async () => {
+        const cases: Array<[Record<string, string>, string]> = [
+          [{ timeFilter: 'Week' }, 'time:Week,,,,,'],
+          [{ sizeFilter: 'Wallpaper' }, ',size:Wallpaper,,,,'],
+          [{ colorFilter: 'Blue' }, ',,color:Blue,,,'],
+          [{ typeFilter: 'gif' }, ',,,type:gif,,'],
+          [{ layoutFilter: 'Wide' }, ',,,,layout:Wide,'],
+          [{ licenseFilter: 'ShareCommercially' }, ',,,,,license:ShareCommercially'],
+          [{ sizeFilter: 'Large', layoutFilter: 'Tall', licenseFilter: 'Public' }, ',size:Large,,,layout:Tall,license:Public'],
+        ];
+        for (const [filters, expected] of cases) {
+          mockedAxios.get = jest
+            .fn()
+            .mockResolvedValueOnce({ status: 200, data: IMAGE_PAGE_HTML_REGEX_VQD })
+            .mockResolvedValueOnce({ status: 200, data: IMAGE_JS_RESPONSE });
+
+          await directImageSearch(TEST_NODE, 'cats', { filters });
+          expect(fOf(1)).toBe(expected);
+        }
+      });
+
+      it('does not send a value outside the tables', async () => {
+        mockedAxios.get = jest
+          .fn()
+          .mockResolvedValueOnce({ status: 200, data: IMAGE_PAGE_HTML_REGEX_VQD })
+          .mockResolvedValueOnce({ status: 200, data: IMAGE_JS_RESPONSE });
+
+        await directImageSearch(TEST_NODE, 'cats', { filters: { sizeFilter: 'Huge', colorFilter: 'Red&q=other' } as any });
+        expect(fOf(1)).toBe(',,,,,');
+      });
+
+      it('uses a stored token with filters, in one request, and sends the filters on the retry after a stale token', async () => {
+        mockedAxios.get = jest.fn().mockResolvedValueOnce({ status: 200, data: IMAGE_JS_RESPONSE });
+        await directImageSearch(TEST_NODE, 'cats', { filters: { typeFilter: 'photo' } }, VALID_VQD);
+        expect(mockedAxios.get).toHaveBeenCalledTimes(1);
+        expect(fOf(0)).toBe(',,,type:photo,,');
+
+        const stale = Object.assign(new Error('forbidden'), { response: { status: 403, data: '' } });
+        mockedAxios.get = jest
+          .fn()
+          .mockRejectedValueOnce(stale)
+          .mockResolvedValueOnce({ status: 200, data: IMAGE_PAGE_HTML_REGEX_VQD })
+          .mockResolvedValueOnce({ status: 200, data: IMAGE_JS_RESPONSE });
+        await directImageSearch(TEST_NODE, 'cats', { filters: { typeFilter: 'photo' } }, '3-999');
+        expect(mockedAxios.get).toHaveBeenCalledTimes(3);
+        expect(fOf(0)).toBe(',,,type:photo,,');
+        expect(fOf(2)).toBe(',,,type:photo,,');
+      });
+    });
+
     it('should respect maxResults option', async () => {
       mockedAxios.get = jest
         .fn()
