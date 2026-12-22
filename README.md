@@ -38,7 +38,7 @@ An n8n community node for DuckDuckGo search. Search the web, find images, discov
 - **Extract Page Content operation**: Give any URL → clean main text + metadata (a "read any page" tool for AI Agents)
 - **Instant Answer operation**: Direct answers, abstracts, and definitions from DuckDuckGo's free Instant Answer API
 - **Search Suggestions operation**: Query autocomplete from DuckDuckGo's suggestion endpoint — the surface least affected by rate limiting
-- **Ranking rules**: Boost, downrank or discard results by domain or URL, applied locally to results already fetched — no extra requests, no service
+- **Ranking rules**: Boost, downrank or discard results by domain or URL, applied locally, with no outside service
 
 ---
 
@@ -103,7 +103,7 @@ Searches DuckDuckGo and returns organic web results.
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `query` | string | required | Search terms |
-| `maxResults` | number | 10 | How many results to ask for (1–100). An upper bound, not a promise — DuckDuckGo may simply have fewer. Up to 10 is one request. Above 10, further result pages are requested, at most five in all, with a pause of one to two seconds before each; a page has held 10–15 results, so five pages are not expected to reach 100, and the node warns when it stops there |
+| `maxResults` | number | 10 | How many results to ask for (1–100). An upper bound, not a promise — DuckDuckGo may simply have fewer. Up to 10 is one request. Above 10, further result pages are requested if the first holds too few, at most five in all, with a pause of one to two seconds before each; a page has held 10–15 results, so five pages are not expected to reach 100, and the node warns when it stops there |
 | `safeSearch` | options | Strict | `Strict`, `Moderate`, or `Off` |
 | `region` | string | wt-wt | Locale code (e.g. `de-de`, `fr-fr`) |
 | `timeFilter` | string | (all time) | **Time Period** in the editor: asks DuckDuckGo to limit the results to pages from `d` (past day), `w` (past week), `m` (past month) or `y` (past year); empty is all time and sends no limit. Pages without a date can be left out too, so the list may be shorter. Unlike News Search, whose Time Period defaults to the past week, Web Search without the option is not limited. Any other value is an error, not an unfiltered search |
@@ -570,8 +570,9 @@ Available on Web, News and Video Search under **Options → Ranking Rules**.
 - Rules apply to fallback results too, since which site a result came from does
   not depend on which path fetched it.
 
-Nothing here contacts anything. No rule causes a request, and none of this is
-sent anywhere — it is applied to the list already in memory.
+Nothing is sent anywhere: a rule is applied to the list in memory. The one
+effect on requests is Web Search with Maximum Results above 10, which may fetch
+further result pages to make up for what the rules discard.
 
 > Two things rules do **not** apply to: **Image Search**, which has no ranking
 > option, and **Return Raw Results**, which returns DuckDuckGo's response before
@@ -670,7 +671,7 @@ Most other failures keep their own description after `Error during <operation>:`
 
 DuckDuckGo answers a client it considers automated with a human-verification page instead of results. That page is served with **HTTP 202**, which ordinary HTTP clients treat as success — so earlier versions parsed it, found no result blocks, and returned an **empty array with no error at all**.
 
-The node now detects that page and returns, in `error` (Web and Image Search on the request that meets it):
+The node now detects that page and returns, in `error` (Web and Image Search on the request that meets it; a Web Search that meets it on a later result page instead returns what it already has and warns with this reason):
 
 > `DuckDuckGo served a bot-detection challenge instead of results. This blocks the IP address your n8n instance sends requests from, typically for tens of minutes. Wait before retrying, and reduce how frequently this node runs — shared or cloud IP addresses are affected sooner.`
 

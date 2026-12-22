@@ -26,6 +26,7 @@ import { validateImageFilters, hasImageFilters, ImageFilters } from './imageFilt
 import { takeStoredVqd, storeVqd } from './vqdStore';
 import { applyRankingRules, rulesFromOptions, rankingRulesProperty } from './resultRanking';
 import { collectPages, Shortfall } from './resultPagination';
+import { stripTrackingParameters } from './urlNormalize';
 
 
 import {
@@ -456,7 +457,7 @@ export class DuckDuckGo implements INodeType {
             name: 'maxResults',
             type: 'number',
             default: DEFAULT_PARAMETERS.MAX_RESULTS,
-            description: 'Maximum number of search results to return; DuckDuckGo may return fewer. Above 10, further result pages are requested (at most five), and each one counts towards DuckDuckGo\'s rate limit.',
+            description: 'Maximum number of search results to return; DuckDuckGo may return fewer. Above 10, further result pages are requested if the first holds too few (at most five), and each one counts towards DuckDuckGo\'s rate limit.',
             typeOptions: {
               minValue: 1,
               maxValue: 100,
@@ -1438,7 +1439,11 @@ export class DuckDuckGo implements INodeType {
           let shortfall: Shortfall | undefined;
           // How many of the collected results the ranking rules leave
           const countKept = (items: Array<{ url: string }>): number =>
-            applyRankingRules(items.map((item) => ({ json: { url: item.url } })), rankingRules).length;
+            applyRankingRules(
+              // Matched as the output will show them, without tracking parameters
+              items.map((item) => ({ json: { url: stripTrackingParameters(item.url) } })),
+              rankingRules,
+            ).length;
           if (enableCache) {
             const cachedResult = getCached<any>(cacheKey);
 
@@ -1557,7 +1562,10 @@ export class DuckDuckGo implements INodeType {
             // Never a short answer without a reason, as for News and Video
             if (shortfall && result) {
               const asked = options.maxResults ?? DEFAULT_PARAMETERS.MAX_RESULTS;
-              const returned = Math.min(countKept(result.results), asked);
+              // Raw output is the collected list as it is, before ranking and the cut
+              const returned = options.returnRawResults || debugMode
+                ? result.results.length
+                : Math.min(countKept(result.results), asked);
               const message = `Asked DuckDuckGo for ${asked} web results and returned ${returned}: ${shortfall.reason}`;
               this.logger.warn(message, { query: enhancedQuery });
               if (typeof this.addExecutionHints === 'function') {

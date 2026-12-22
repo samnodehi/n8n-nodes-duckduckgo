@@ -200,6 +200,15 @@ describe('Web Search with more than one page', () => {
     expect(mockedAxios.post).toHaveBeenCalledTimes(3);
   });
 
+  it('counts the raw output as it is in the warning', async () => {
+    const rankingRules = { rule: [{ effect: 'discard', match: 'domain', value: 'blocked.com' }] };
+    serve(page(1, 10, { next: 10 }, 'blocked.com'), { status: 202, data: CHALLENGE_HTML });
+
+    await run({ maxResults: 30, rankingRules, returnRawResults: true });
+
+    expect(warn.mock.calls[0][0]).toContain('returned 10:');
+  });
+
   it('does not serve a list cached without rules to a search with rules', async () => {
     serve(page(1, 10));
     await run({ maxResults: 10 }, true);

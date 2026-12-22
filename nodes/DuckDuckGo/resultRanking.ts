@@ -8,9 +8,10 @@
  * result count wrong, because discarding after the node has already cut to
  * `maxResults` leaves fewer results than were asked for.
  *
- * Everything here happens on results already in memory. No rule causes a
- * request, contacts a service, or leaves the process — a rule is applied to the
- * list the node just built, and nothing else.
+ * Everything here happens on results already in memory: a rule is applied to the
+ * list the node built, and contacts no service. Web Search with more than ten
+ * results asked for counts what the rules leave when it decides whether to fetch
+ * another result page, so a discard rule can lead to more requests there.
  *
  * The ordering model is deliberately blunt: three buckets, not scores. Boosted
  * results keep their order among themselves and move above everything else,
@@ -181,7 +182,7 @@ export const rankingRulesProperty: INodeProperties = {
   default: {},
   placeholder: 'Add Rule',
   description:
-    'Reorder or drop results by where they come from, applied locally to the results already fetched — no extra requests. Rules are checked in order and the first match wins, so put specific rules above broad ones. Applied before Maximum Results, so discarding still returns the number you asked for.',
+    'Reorder or drop results by where they come from, applied locally. Web Search asking for more than 10 results can request further pages to make up for discards. Rules are checked in order and the first match wins, so put specific rules above broad ones. Applied before Maximum Results, so discarding still returns the number you asked for.',
   options: [
     {
       displayName: 'Rule',
