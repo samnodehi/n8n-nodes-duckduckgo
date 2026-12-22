@@ -17,7 +17,7 @@ An n8n community node for DuckDuckGo search. Search the web, find images, discov
 >
 > This node recognises that page and says so, then **backs off locally for about a
 > minute** instead of sending requests that would only extend the block. Datacenter and
-> shared IPs — n8n Cloud, most VPS hosts, CI — hit it soonest. An empty array from this
+> shared IPs — most VPS hosts, CI — hit it soonest. An empty array from this
 > node means no results, and nothing else.
 >
 > Details, and how to stay under the limit: [Bot-detection challenge](#bot-detection-challenge-rate-limiting).
@@ -55,12 +55,24 @@ An n8n community node for DuckDuckGo search. Search the web, find images, discov
 
 ## 📦 Installation
 
+This is a self-hosted n8n node: n8n Cloud does not run community nodes that n8n has not verified. On n8n 3, [set one variable first](#n8n-3-allow-unverified-community-nodes).
+
 ### Via n8n Interface (recommended)
 
 1. Go to **Settings** → **Community Nodes**
 2. Enter: `n8n-nodes-duckduckgo-search`
 3. Click **Install**
 4. Restart n8n if required
+
+### n8n 3: allow unverified community nodes
+
+This node is not verified by n8n. Since n8n 3.0, `N8N_UNVERIFIED_PACKAGES_ENABLED` defaults to `false`, so set it to `true` on your n8n instance before you install or update the node, and before you upgrade n8n from 2.x (for a container, `-e N8N_UNVERIFIED_PACKAGES_ENABLED=true`):
+
+```bash
+N8N_UNVERIFIED_PACKAGES_ENABLED=true
+```
+
+n8n's [v3 breaking changes](https://docs.n8n.io/changelog/v30-breaking-changes) say that without it unverified community nodes cannot be installed and installed ones stop loading. In our test with n8n 3.0.0, 3.4.1 and 3.7.4, a copy that had been put into `~/.n8n/nodes` with `npm install` still loaded and ran without the variable, but do not rely on that: n8n's own code refuses to install, update or reinstall an unverified package without it.
 
 ### Via npm
 
@@ -669,7 +681,7 @@ The node now detects that page and returns, in `error` (Web and Image Search on 
 
 - Space executions out, and put a **Wait** node between iterations of a loop
 - Reduce **Max Results** and avoid re-running the same workflow in tight cycles
-- On n8n Cloud or shared hosting you share an outbound IP with other tenants, so the threshold is reached sooner
+- On shared hosting you share an outbound IP with other tenants, so the threshold is reached sooner
 - Enable **Cache Settings** so repeated identical queries do not reach DuckDuckGo again
 - The **Search Suggestions** operation uses a different, much lighter endpoint and is the least affected by this limit
 
@@ -865,7 +877,7 @@ DuckDuckGo answered the request with HTTP 429 or 403 (see [Rate limit and refusa
 
 The node has no proxy option. Its search requests are made with axios, which reads the standard proxy environment variables of the n8n process, so a proxy is set where n8n starts (for example `-e HTTPS_PROXY=http://proxy.example:3128` for a container) and applies to every node of that n8n, not to this one alone. A proxy changes the IP address DuckDuckGo sees, which is the address a [bot-detection block](#bot-detection-challenge-rate-limiting) is tied to; a proxy that many people share is blocked sooner, not later.
 
-What was checked (a local test against a loopback HTTP proxy, with axios 1.20.0, the version installed for this release; no request reached DuckDuckGo):
+What was checked (a local test against a loopback HTTP proxy, with axios 1.20.0 and again with 1.22.0, the oldest version the package now accepts; no request reached DuckDuckGo):
 
 | Environment | Request to an `https://` address |
 |---|---|

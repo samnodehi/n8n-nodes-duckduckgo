@@ -11,6 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **README: what n8n 3 needs before this node can be installed or updated.** n8n 3.0 changes the default of `N8N_UNVERIFIED_PACKAGES_ENABLED` to `false`, and this node is not verified by n8n. The new section says to set it to `true`, what n8n's documentation says happens without it, and what a test with n8n 3.0.0, 3.4.1 and 3.7.4 showed. No code change.
+- **CI also builds and tests on Node 26**, the Node version of the n8n 3.7.4 image, in the same required job as Node 22.
+
+### Fixed
+
+- **The 32.20.0 notes named the wrong axios version.** They said 1.21.1; the released `package.json` asks for `^1.22.0`. The proxy behaviour described for 32.20.0 was checked again on 1.22.0 and is the same.
+
 ---
 
 ## [32.20.0] - 2026-12-06
@@ -25,7 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Dependencies: axios 1.21.1, and linkedom stays on 0.18.12.** axios 1.21.1 raises its `follow-redirects` floor to fix a published CVE; proxy behaviour was checked against 1.20.0 and is the same (HTTPS_PROXY, https_proxy and ALL_PROXY route, NO_PROXY exempts, HTTP_PROXY alone does not apply to https). linkedom 0.18.13 and later need css-select 7, which is ESM-only and requires Node 20.19 or later; with it the test runner cannot load the page extraction code and the package would stop loading on Node 18 and early Node 20 (the package says Node 18 or later). Dependabot is told to skip those versions until the Node floor is raised on purpose.
+- **Dependencies: axios 1.22.0 or later, and linkedom stays on 0.18.12** (corrected after release). axios since 1.21.1 raises its `follow-redirects` floor to fix a published CVE; proxy behaviour on 1.22.0 was compared with 1.20.0 and is the same (HTTPS_PROXY, https_proxy and ALL_PROXY route, NO_PROXY exempts, HTTP_PROXY alone does not apply to https). linkedom 0.18.13 and later need css-select 7, which is ESM-only and requires Node 20.19 or later; with it the test runner cannot load the page extraction code and the package would stop loading on Node 18 and early Node 20 (the package says Node 18 or later). Dependabot is told to skip those versions until the Node floor is raised on purpose.
 
 - **README: a section on using a proxy, and the privacy line no longer says that no proxy can be involved.** The node still has no proxy option (the old one never worked and stays removed). Its search requests go through axios, which follows `HTTPS_PROXY`, `https_proxy`, `ALL_PROXY` and `NO_PROXY` of the n8n process; this was checked locally against a loopback HTTP proxy, and the new section says what was and was not tried (no SOCKS). No code change.
 

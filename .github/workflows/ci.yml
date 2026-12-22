@@ -12,7 +12,7 @@ jobs:
   build:
     name: Build and Test
     runs-on: ubuntu-latest
-    # A run takes under a minute. Without a limit a hung step would sit on a
+    # A run takes a few minutes. Without a limit a hung step would sit on a
     # runner for the six-hour default before anyone found out.
     timeout-minutes: 15
 
@@ -90,6 +90,21 @@ jobs:
       # fails the build rather than waiting for someone to compare by hand.
       - name: Check what would be published
         run: npm run check-package | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The n8n 3.7.4 image runs Node 26. Kept in this job, not a second
+      # one, so that the required "Build and Test" check covers it as well.
+      - name: Set up Node.js 26
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: 'npm'
+
+      - name: Install, build and test on Node 26
+        timeout-minutes: 10
+        run: |
+          npm ci
+          npm run build
+          npm test
 
   # npm publish and the GitHub Release are both handled by release.yml on a v*
   # tag push, publishing from CI with npm provenance. Nothing is published from
