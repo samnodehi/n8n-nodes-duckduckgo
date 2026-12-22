@@ -321,6 +321,9 @@ Fetches **any URL** (not a search) and extracts its main readable text — usefu
 | `pageContentMaxLength` | number | 2000 | Truncate extracted text to N characters (0 = no limit) |
 | `pageContentTimeout` | number | 8000 | Time allowed for the whole download, in ms |
 | `includePageMetadata` | boolean | false | Also return title/author/published/excerpt/siteName when the page is an article |
+| `pageContentStart` | number | 0 | **Start Character** in the editor: where in the extracted text to begin, to read a long page in pieces |
+
+**Reading a long page in pieces.** When text is left out because of `pageContentMaxLength`, the output has `pageContentNextStart` (give it as `pageContentStart` to get the next piece) and `pageContentLength` (characters in the extracted text; for a page over 2 MB, of the part that was read). A piece with neither `pageContentNextStart` nor `error` is the last one. Each piece downloads and extracts the page again, so a page that changes between two calls can shift the pieces (a different `pageContentLength` is the sign), and very small pieces mean many downloads; where the whole page fits your model, raising `pageContentMaxLength` or setting it to `0` is simpler. An AI Agent can choose the start itself if Start Character holds `{{ $fromAI('start_character', 'Where to continue reading a long page; 0 for the beginning', 'number', 0) }}`. A start past the end gives an empty `content` and an `error` that names the length.
 
 The node reads at most the first 2 MB of a page's HTML. A longer page is read up to there - where the article text normally starts - and the result has `pageContentTruncated: true`. If those 2 MB hold no readable text, `content` is empty and the `error` field says `No readable text in the first 2 MB of the page`.
 
@@ -444,7 +447,7 @@ This uses DuckDuckGo's suggestion endpoint, which needs no VQD token and returns
 | News Search | `timePeriod` (`d`, `w`, `m`, `y`), `fetchPageContent` (+ `pageContentMaxResults`, `pageContentMaxLength`, `pageContentTimeout`) |
 | Image Search | `timeFilter` (`Day`, `Week`, `Month`, `Year`), `sizeFilter`, `colorFilter`, `typeFilter`, `layoutFilter`, `licenseFilter` (values in [Image Search](#image-search)) |
 | Video Search | *(none beyond common)* |
-| Extract Page Content | `url`, `pageContentMaxLength`, `pageContentTimeout`, `includePageMetadata` |
+| Extract Page Content | `url`, `pageContentMaxLength`, `pageContentTimeout`, `includePageMetadata`, `pageContentStart` |
 | Instant Answer | `instantAnswerQuery` |
 
 ### Cache Settings

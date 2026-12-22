@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Extract Page Content can read a long page in pieces.** A new option, Start Character (`pageContentStart`, default 0), begins the text at that character. When `pageContentMaxLength` leaves text out, the output now also carries `pageContentNextStart` (where to continue) and `pageContentLength` (the length of the extracted text), so an AI Agent or a loop can go on from there. Each piece downloads the page again. Also: a cut no longer falls between the two halves of an emoji or another character stored as a pair. The search operations' Fetch Page Content is unchanged apart from that last point. **What you might notice:** two extra fields on a cut Extract Page Content output (a page over 2 MB whose text fits the limit gets only `pageContentLength`, counted over the part that was read); nothing else unless the option is set.
+
 ### Changed
 
 - **README: what n8n 3 needs before this node can be installed or updated.** n8n 3.0 changes the default of `N8N_UNVERIFIED_PACKAGES_ENABLED` to `false`, and this node is not verified by n8n. The new section says to set it to `true`, what n8n's documentation says happens without it, and what a test with n8n 3.0.0, 3.4.1 and 3.7.4 showed. No code change.

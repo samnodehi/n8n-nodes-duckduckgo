@@ -58,6 +58,8 @@ export interface PageContentOptions {
   maxLength?: number;
   /** Bytes of the page that are read; a longer page is read up to here and marked truncated. */
   maxBytes?: number;
+  /** Character of the extracted text to begin at, to read a long page in pieces (default 0). */
+  start?: number;
 }
 
 export interface PageMeta {
@@ -80,6 +82,10 @@ export interface PageContentResult {
   truncated: boolean;
   /** Article metadata, present only when Readability identified an article. */
   meta?: PageMeta;
+  /** Characters in the whole extracted text, of which `content` is all or a piece. */
+  length?: number;
+  /** Where the text left out by maxLength begins; absent when `content` reaches the end. */
+  nextStart?: number;
   /** Present only when the page could not be fetched or parsed. */
   error?: string;
 }
@@ -269,18 +275,33 @@ export function extractWithReadability(html: string): ReadabilityResult | null {
   }
 }
 
-/** Truncate at a word boundary, appending an ellipsis when cut. */
-export function truncateText(text: string, maxLength: number): { text: string; truncated: boolean } {
+/** How much of `text` a limit of `maxLength` keeps: never zero for a non-empty text. */
+function cutPoint(text: string, maxLength: number): number {
   if (!maxLength || maxLength <= 0 || text.length <= maxLength) {
-    return { text, truncated: false };
+    return text.length;
   }
-  let cut = text.slice(0, maxLength);
-  const lastSpace = Math.max(cut.lastIndexOf(' '), cut.lastIndexOf('\n'));
+  let end = Math.floor(maxLength) || 1;
+  const head = text.slice(0, end);
+  const lastSpace = Math.max(head.lastIndexOf(' '), head.lastIndexOf('\n'));
   // Only back off to a word boundary if it does not discard too much text.
   if (lastSpace > maxLength * 0.6) {
-    cut = cut.slice(0, lastSpace);
+    end = lastSpace;
   }
-  return { text: `${cut.trimEnd()}…`, truncated: true };
+  // Never between the two halves of a surrogate pair (an emoji, for example)
+  const last = text.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) {
+    end = end > 1 ? end - 1 : end + 1;
+  }
+  return end;
+}
+
+/** Truncate at a word boundary, appending an ellipsis when cut. */
+export function truncateText(text: string, maxLength: number): { text: string; truncated: boolean } {
+  const end = cutPoint(text, maxLength);
+  if (end >= text.length) {
+    return { text, truncated: false };
+  }
+  return { text: `${text.slice(0, end).trimEnd()}…`, truncated: true };
 }
 
 function formatBytes(bytes: number): string {
@@ -299,6 +320,10 @@ export interface ExtractedText {
   content: string;
   truncated: boolean;
   meta?: PageMeta;
+  /** Characters in the whole extracted text. */
+  length?: number;
+  /** Where the text left out by maxLength begins. */
+  nextStart?: number;
   error?: string;
 }
 
@@ -307,13 +332,23 @@ export interface ExtractedText {
  * a linkedom DOM heuristic (drops menus by link density) when Readability
  * finds no article; and the regex heuristic as a last resort.
  */
-export function extractFromHtml(html: string, maxLength: number): ExtractedText {
+export function extractFromHtml(html: string, maxLength: number, start = 0): ExtractedText {
   const readable = extractWithReadability(html);
   const rawText = readable
     ? readable.text
     : (extractWithDomHeuristic(html) ?? extractMainText(html));
-  const { text, truncated } = truncateText(rawText, maxLength);
-  const result: ExtractedText = { content: text, truncated };
+  let from = Math.min(start, rawText.length);
+  // A start inside a surrogate pair moves back to take the whole pair
+  const first = rawText.charCodeAt(from);
+  if (from > 0 && first >= 0xdc00 && first <= 0xdfff) from--;
+  const rest = rawText.slice(from);
+  const { text, truncated } = truncateText(rest, maxLength);
+  const result: ExtractedText = {
+    content: from > 0 ? text.replace(/^\s+/, '') : text,
+    truncated,
+    length: rawText.length,
+    ...(truncated ? { nextStart: from + cutPoint(rest, maxLength) } : {}),
+  };
   if (readable && Object.keys(readable.meta).length > 0) {
     result.meta = readable.meta;
   }
@@ -351,6 +386,8 @@ const WORKER_UNAVAILABLE = new Set([
 ]);
 
 export interface ExtractionOptions {
+  /** See PageContentOptions.start. */
+  start?: number;
   /** Compiled worker script; defaults to the one built next to this file. */
   workerFile?: string;
   timeoutMs?: number;
@@ -391,7 +428,7 @@ export async function runExtraction(
       };
       const inline = () => {
         try {
-          finish(extractFromHtml(html, maxLength));
+          finish(extractFromHtml(html, maxLength, options.start));
         } catch (error) {
           finish(failed(`Page could not be processed: ${error instanceof Error ? error.message : String(error)}`));
         }
@@ -399,7 +436,7 @@ export async function runExtraction(
 
       try {
         worker = new Worker(workerFile, {
-          workerData: { html, maxLength },
+          workerData: { html, maxLength, start: options.start },
           resourceLimits: { maxOldGenerationSizeMb: EXTRACTION.maxOldGenerationSizeMb },
         });
       } catch (error: any) {
@@ -684,15 +721,24 @@ export async function fetchPageContent(
     if (cut) {
       html = trimCutHtml(html);
     }
-    const extracted = await runExtraction(html, maxLength);
+    const start = options.start ?? 0;
+    const extracted = await runExtraction(html, maxLength, { start });
     if (extracted.error) {
       return { content: '', truncated: false, error: extracted.error };
     }
     if (cut) {
-      if (!extracted.content) {
+      if (!extracted.length) {
         return { content: '', truncated: true, error: `No readable text in the first ${formatBytes(maxBytes)} of the page` };
       }
       extracted.truncated = true;
+    }
+    if (start > 0 && start >= (extracted.length ?? 0)) {
+      return {
+        content: '',
+        truncated: false,
+        length: extracted.length,
+        error: `Start Character ${start} is past the end of the page text that was read (${extracted.length} characters)`,
+      };
     }
     return extracted;
   } catch (error: any) {
