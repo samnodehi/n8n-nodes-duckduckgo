@@ -15,7 +15,13 @@ import {
 import { searchNews, searchVideos } from './newsVideoSearch';
 
 // Import our direct search implementations
-import { directWebSearch, directImageSearch, getSafeSearchString } from './directSearch';
+import {
+  directWebSearch,
+  directImageSearch,
+  getSafeSearchString,
+  pauseBeforeNextPage,
+  WEB_PAGE_SIZE,
+} from './directSearch';
 import { validateImageFilters, hasImageFilters, ImageFilters } from './imageFilters';
 import { takeStoredVqd, storeVqd } from './vqdStore';
 import { applyRankingRules, rulesFromOptions, rankingRulesProperty } from './resultRanking';
@@ -450,7 +456,7 @@ export class DuckDuckGo implements INodeType {
             name: 'maxResults',
             type: 'number',
             default: DEFAULT_PARAMETERS.MAX_RESULTS,
-            description: 'Maximum number of search results to return; DuckDuckGo may return fewer',
+            description: 'Maximum number of search results to return; DuckDuckGo may return fewer. Above 10, further result pages are requested (at most five), and each one counts towards DuckDuckGo\'s rate limit.',
             typeOptions: {
               minValue: 1,
               maxValue: 100,
@@ -1415,16 +1421,24 @@ export class DuckDuckGo implements INodeType {
           // `maxResults` belongs in the key even though it is not a search option.
           // The results are cut to it before they are cached, so without it a
           // cached ten-result answer would be served to a later request for fifty.
+          // Ranking rules belong there too: they decide whether the list is cut
+          // and how many pages are fetched.
+          const rankingRules = rulesFromOptions(options.rankingRules);
           const cacheKey = JSON.stringify({
             operation,
             query: enhancedQuery,
             options: searchOptions,
             maxResults: options.maxResults ?? DEFAULT_PARAMETERS.MAX_RESULTS,
+            ...(rankingRules.length > 0 ? { rankingRules } : {}),
           });
 
 
           // Try to get cached result if cache is enabled
           let result;
+          let shortfall: Shortfall | undefined;
+          // How many of the collected results the ranking rules leave
+          const countKept = (items: Array<{ url: string }>): number =>
+            applyRankingRules(items.map((item) => ({ json: { url: item.url } })), rankingRules).length;
           if (enableCache) {
             const cachedResult = getCached<any>(cacheKey);
 
@@ -1441,6 +1455,7 @@ export class DuckDuckGo implements INodeType {
               }
 
               result = cachedResult;
+              shortfall = getCached<Shortfall>(`${cacheKey}|shortfall`);
             }
           }
 
@@ -1459,26 +1474,54 @@ export class DuckDuckGo implements INodeType {
               }
 
               // SIMPLIFIED: Execute search directly using our direct implementation
-              const directResults = await directWebSearch(this.getNode(), enhancedQuery, {
+              const webOptions = {
                 locale: searchOptions.locale || DEFAULT_PARAMETERS.REGION,
                 safeSearch: getSafeSearchString(options.safeSearch ?? DEFAULT_PARAMETERS.SAFE_SEARCH),
                 ...(searchOptions.time ? { time: searchOptions.time } : {}),
                 maxResults: undefined, // Let it fetch all available results
-              });
+              };
+              const directResults = await directWebSearch(this.getNode(), enhancedQuery, webOptions);
+              let webResults = directResults.results;
+              const maxResults = options.maxResults ?? DEFAULT_PARAMETERS.MAX_RESULTS;
+
+              // One page holds about ten, so only a larger request is worth
+              // more requests: the default stays a single one.
+              if (maxResults > WEB_PAGE_SIZE && webResults.length > 0) {
+                let nextPage = directResults.nextPage;
+                const collected = await collectPages(
+                  { results: webResults, nextOffset: nextPage?.offset, vqd: nextPage?.vqd },
+                  maxResults,
+                  async () => {
+                    await pauseBeforeNextPage();
+                    const page = await directWebSearch(this.getNode(), enhancedQuery, { ...webOptions, nextPage });
+                    nextPage = page.nextPage;
+                    return { results: page.results, nextOffset: nextPage?.offset };
+                  },
+                  debugMode
+                    ? (page, offset) => debugLog?.(createLogEntry(
+                      LogLevel.INFO,
+                      `Fetching additional web results (page ${page}, offset ${offset}) for: ${enhancedQuery}`,
+                      operation,
+                      { query: enhancedQuery, options: searchOptions, page, offset },
+                    ))
+                    : undefined,
+                  countKept,
+                );
+                webResults = collected.results;
+                shortfall = collected.shortfall;
+              }
 
               // The result shape every search path shares
               result = {
-                results: directResults.results.map(r => ({
+                results: webResults.map(r => ({
                   title: r.title,
                   url: r.url,
                   description: r.description,
                   hostname: new URL(r.url).hostname,
                 })),
-                noResults: directResults.results.length === 0,
+                noResults: webResults.length === 0,
               };
 
-              // Note: Direct search doesn't support pagination without VQD token
-              // Limit results to what we got from the first request.
               //
               // Ranking rules make this cut premature: a result discarded by a
               // rule has to be replaced by one further down the list, and one
@@ -1486,15 +1529,17 @@ export class DuckDuckGo implements INodeType {
               // configured the list is left whole and the cut happens after
               // ranking instead, which is the only order in which "give me ten"
               // and "never from this site" can both hold.
-              const maxResults = options.maxResults ?? DEFAULT_PARAMETERS.MAX_RESULTS;
-              const hasRankingRules = rulesFromOptions(options.rankingRules).length > 0;
-              if (!hasRankingRules && result.results && result.results.length > maxResults) {
+              if (rankingRules.length === 0 && result.results && result.results.length > maxResults) {
                 result.results = result.results.slice(0, maxResults);
               }
 
-              // Cache the result if cache is enabled
-              if (enableCache && result) {
+              // Cache the result if cache is enabled. As for News, an answer cut
+              // short by a failure is never cached.
+              if (enableCache && result && !shortfall?.transient) {
                 setCache(cacheKey, result, cacheTTL);
+                if (shortfall) {
+                  setCache(`${cacheKey}|shortfall`, shortfall, cacheTTL);
+                }
 
                 // Log cache store if debug is enabled
                 if (debugMode) {
@@ -1506,6 +1551,17 @@ export class DuckDuckGo implements INodeType {
                   );
                   debugLog?.(logEntry);
                 }
+              }
+            }
+
+            // Never a short answer without a reason, as for News and Video
+            if (shortfall && result) {
+              const asked = options.maxResults ?? DEFAULT_PARAMETERS.MAX_RESULTS;
+              const returned = Math.min(countKept(result.results), asked);
+              const message = `Asked DuckDuckGo for ${asked} web results and returned ${returned}: ${shortfall.reason}`;
+              this.logger.warn(message, { query: enhancedQuery });
+              if (typeof this.addExecutionHints === 'function') {
+                this.addExecutionHints({ message, type: 'warning', location: 'outputPane' });
               }
             }
 

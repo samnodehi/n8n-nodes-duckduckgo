@@ -4,7 +4,8 @@
  */
 
 import axios from 'axios';
-import { INode, JsonObject, NodeApiError, NodeOperationError } from 'n8n-workflow';
+import { decode } from 'html-entities';
+import { INode, JsonObject, NodeApiError, NodeOperationError, sleep } from 'n8n-workflow';
 import { BROWSER_USER_AGENT } from './constants';
 import { assertNotChallenged } from './challengeDetection';
 import { getCooldownReason } from './challengeCooldown';
@@ -117,6 +118,52 @@ export interface DirectImageResult {
   source?: string;
 }
 
+/** About what one HTML results page holds. Asking for no more than this stays a single request. */
+export const WEB_PAGE_SIZE = 10;
+
+/**
+ * Where the next page of web results is, as the page's own "Next" form names it.
+ * DuckDuckGo moves `s` by a varying step (10, 25, 40 in a live test), so the
+ * fields are taken from the form and never computed.
+ */
+export interface WebNextPage {
+  offset: number;
+  vqd?: string;
+  fields: Record<string, string>;
+}
+
+// Only these are taken from the form. The query and the search options are sent
+// from our own values, so nothing in the page can change what is searched.
+const NEXT_PAGE_FIELDS = ['s', 'dc', 'vqd', 'v', 'o', 'api', 'nextParams'];
+
+/**
+ * The form that leads past `offset`. A later page also has a "Previous" form
+ * with the same fields, so the form is chosen by its offset, not by its button
+ * label.
+ */
+function parseNextPage(html: string, offset: number): WebNextPage | undefined {
+  let next: WebNextPage | undefined;
+  for (const form of html.match(/<form\b[\s\S]*?<\/form>/g) ?? []) {
+    const fields: Record<string, string> = {};
+    for (const input of form.match(/<input\b[^>]*>/g) ?? []) {
+      const name = input.match(/\bname="([^"]*)"/)?.[1];
+      if (name && NEXT_PAGE_FIELDS.includes(name)) {
+        fields[name] = decode(input.match(/\bvalue="([^"]*)"/)?.[1] ?? '');
+      }
+    }
+    const s = Number(fields.s);
+    if (fields.nextParams !== undefined && s > offset && s > (next?.offset ?? offset)) {
+      next = { offset: s, vqd: fields.vqd || undefined, fields };
+    }
+  }
+  return next;
+}
+
+/** A short wait between result pages, so that paging does not arrive as a burst. */
+export async function pauseBeforeNextPage(): Promise<void> {
+  await sleep(1000 + Math.floor(Math.random() * 1000));
+}
+
 /**
  * Direct web search using DuckDuckGo HTML API
  */
@@ -126,7 +173,9 @@ export async function directWebSearch(node: INode, query: string, options: {
   maxResults?: number;
   /** Past day, week, month or year as DuckDuckGo's `df` takes it (d, w, m, y); anything else sends no filter. */
   time?: string;
-} = {}): Promise<{ results: DirectSearchResult[] }> {
+  /** The `nextPage` of an earlier call for the same query and options; absent for the first page. */
+  nextPage?: WebNextPage;
+} = {}): Promise<{ results: DirectSearchResult[]; nextPage?: WebNextPage }> {
   // A challenge was seen very recently; sending another request would only
   // extend the block on this IP.
   const cooling = getCooldownReason();
@@ -138,8 +187,8 @@ export async function directWebSearch(node: INode, query: string, options: {
     // Use POST method to DuckDuckGo HTML endpoint
     const response = await axios.post('https://html.duckduckgo.com/html/',
       new URLSearchParams({
+        ...(options.nextPage ? options.nextPage.fields : { b: '' }),
         q: query,
-        b: '',
         kl: options.locale || 'us-en',
         kp: options.safeSearch === 'strict' ? '1' : options.safeSearch === 'moderate' ? '-1' : '-2',
         // Only a real period is sent: no `df` at all is what every search did before this option existed.
@@ -214,7 +263,8 @@ export async function directWebSearch(node: INode, query: string, options: {
       // HTTP 202 without challenge markers = genuine no-results page. Return empty.
     }
 
-    return { results };
+    const nextPage = parseNextPage(html, options.nextPage?.offset ?? 0);
+    return { results, ...(nextPage ? { nextPage } : {}) };
   } catch (error) {
     // Errors that already carry a specific, user-readable message — the
     // parser-failure error thrown above, or a bot-challenge error — have no
