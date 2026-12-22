@@ -1210,7 +1210,7 @@ export class DuckDuckGo implements INodeType {
             description: 'Only videos of this length',
             options: [
               { name: 'Any', value: '' },
-              { name: 'Short (Under 4 Minutes)', value: 'short' },
+              { name: 'Short (Mostly Under 4 Minutes)', value: 'short' },
               { name: 'Medium (4 to 20 Minutes)', value: 'medium' },
               { name: 'Long (Over 20 Minutes)', value: 'long' },
             ],

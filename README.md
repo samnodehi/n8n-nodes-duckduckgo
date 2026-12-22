@@ -272,9 +272,9 @@ Searches DuckDuckGo video results.
 | `safeSearch` | options | Strict | `Strict`, `Moderate`, or `Off` |
 | `region` | string | wt-wt | Locale code |
 | `timeFilter` | string | (all time) | **Time Period** in the editor: only videos published in the past day (`d`), week (`w`) or month (`m`) |
-| `durationFilter` | string | (any) | **Duration** in the editor: `short` (under 4 minutes), `medium` (4 to 20 minutes) or `long` (over 20 minutes) |
+| `durationFilter` | string | (any) | **Duration** in the editor: `short` (mostly under 4 minutes), `medium` (4 to 20 minutes) or `long` (over 20 minutes) |
 
-**About the two filters.** Both were checked against DuckDuckGo on 2026-12-22 with one query: every result was inside the chosen period and length. A short period can leave few videos (8 for the past day in that test). A value outside the lists is an error before any request. When nothing matches, the output carries `filtersRequested` and the canvas shows a warning. When a filtered search fails, the node reports the failure and does **not** use the [HTML fallback](#-fallback-behavior), which cannot filter. DuckDuckGo's definition and license filters are not offered: in the same test the definition values changed almost nothing and the two license values returned one identical list.
+**About the two filters.** Both were checked against DuckDuckGo on 2026-12-22 with one query: every result was inside the chosen period, and inside the length for `medium` and `long`; with `short` 7 of 51 videos were between 4 and 20 minutes (filter on `duration` afterwards if the limit matters). A short period can leave few videos (8 for the past day in that test). A value outside the lists is an error before any request. When nothing matches, the output carries `filtersRequested` and the canvas shows a warning. When a filtered search fails, the node reports the failure and does **not** use the [HTML fallback](#-fallback-behavior), which cannot filter. DuckDuckGo's definition and license filters are not offered: in the same test the definition values changed almost nothing and the two license values returned one identical list.
 
 **Example:**
 
