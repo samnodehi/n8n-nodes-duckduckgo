@@ -61,7 +61,8 @@ import {
 
 
 import { buildSearchQuery, validateSearchOperators, OPERATOR_INFO, ISearchOperators } from './searchOperators';
-import { fallbackNewsSearch, fallbackVideoSearch } from './fallbackSearch';
+import { fallbackNewsSearch, fallbackVideoSearch, FallbackSearchResponse } from './fallbackSearch';
+import { validateVideoFilters } from './videoFilters';
 import { fetchPageContent, fetchPageContents } from './pageContent';
 import { getInstantAnswer } from './instantAnswer';
 import { getAutocomplete } from './autocomplete';
@@ -1202,6 +1203,19 @@ export class DuckDuckGo implements INodeType {
         },
         options: [
           {
+            displayName: 'Duration',
+            name: 'durationFilter',
+            type: 'options',
+            default: '',
+            description: 'Only videos of this length',
+            options: [
+              { name: 'Any', value: '' },
+              { name: 'Short (Under 4 Minutes)', value: 'short' },
+              { name: 'Medium (4 to 20 Minutes)', value: 'medium' },
+              { name: 'Long (Over 20 Minutes)', value: 'long' },
+            ],
+          },
+          {
             displayName: 'Maximum Results',
             name: 'maxResults',
             type: 'number',
@@ -1251,6 +1265,19 @@ export class DuckDuckGo implements INodeType {
             type: 'boolean',
             default: false,
             description: 'Whether to return the raw API response instead of processed results',
+          },
+          {
+            displayName: 'Time Period',
+            name: 'timeFilter',
+            type: 'options',
+            default: '',
+            description: 'Only videos published in this period',
+            options: [
+              { name: 'All Time', value: '' },
+              { name: 'Past Day', value: 'd' },
+              { name: 'Past Week', value: 'w' },
+              { name: 'Past Month', value: 'm' },
+            ],
           },
         ],
       },
@@ -2247,11 +2274,22 @@ export class DuckDuckGo implements INodeType {
             safeSearch?: number;
             region?: string;
             returnRawResults?: boolean;
+            timeFilter?: unknown;
+            durationFilter?: unknown;
           };
+
+          const videoFilterCheck = validateVideoFilters(videoSearchOptions);
+          if (videoFilterCheck.error) {
+            throw new NodeOperationError(this.getNode(), videoFilterCheck.error, { itemIndex });
+          }
+          const videoFilters = videoFilterCheck.filters;
+          const videoFiltersSet = Object.keys(videoFilters).length > 0;
 
           const searchOptions: SearchOptions = {
             safeSearch: getSafeSearchType(videoSearchOptions.safeSearch ?? DEFAULT_PARAMETERS.SAFE_SEARCH),
             locale: videoSearchOptions.region ?? DEFAULT_PARAMETERS.REGION,
+            // Only when set: the cache key and the request of a search without filters stay as they were
+            ...(videoFiltersSet ? { videoFilters } : {}),
           };
 
           // Note: maxResults is handled during processing, not in search options
@@ -2388,12 +2426,21 @@ export class DuckDuckGo implements INodeType {
                 debugLog?.(logEntry);
               }
 
+              if (videoFiltersSet) {
+                const message = `No videos matched the filters (${Object.entries(videoFilters).map(([k, v]) => `${k.replace(/Filter$/, '')}: ${v}`).join(', ')}). Remove a filter to widen the search.`;
+                this.logger.warn(message, { query: videoQuery });
+                if (typeof this.addExecutionHints === 'function') {
+                  this.addExecutionHints({ message, type: 'warning', location: 'outputPane' });
+                }
+              }
+
               results = [{
                 json: {
                   success: true,
                   query: videoQuery,
                   count: 0,
                   results: [],
+                  ...(videoFiltersSet ? { filtersRequested: videoFilters } : {}),
                   ...(debugMode ? { requestOptions: searchOptions, fromCache: result !== undefined } : {}),
                 },
                 pairedItem: {
@@ -2409,6 +2456,7 @@ export class DuckDuckGo implements INodeType {
                     success: true,
                     query: videoQuery,
                     result,
+                    ...(videoFiltersSet ? { filtersRequested: videoFilters } : {}),
                     ...(debugMode ? { requestOptions: searchOptions, fromCache: result !== undefined } : {}),
                   },
                   pairedItem: {
@@ -2439,9 +2487,11 @@ export class DuckDuckGo implements INodeType {
               { query: videoQuery },
             );
 
-            // Fall back to the HTML page if the primary request fails
+            // Fall back to the HTML page if the primary request fails. Not when
+            // filters are set: that page cannot apply them, and unfiltered web
+            // links would pass for filtered videos.
             try {
-              const fallbackResult = await fallbackVideoSearch(videoQuery, {
+              const fallbackResult = videoFiltersSet ? { success: false, noResults: true, results: [] } as FallbackSearchResponse : await fallbackVideoSearch(videoQuery, {
                 locale: searchOptions.locale,
                 safeSearch: searchOptions.safeSearch,
               });

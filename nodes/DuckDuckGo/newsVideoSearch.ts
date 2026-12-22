@@ -33,6 +33,7 @@ import { getCooldownReason } from './challengeCooldown';
 import { DuckDuckGoError, DuckDuckGoErrorType } from './errors';
 import { SafeSearchLevel, SearchOptions } from './types';
 import { extractVqd } from './vqdExtraction';
+import { buildVideoFilterParam } from './videoFilters';
 
 export interface PagedSearchOptions extends SearchOptions {
   /** Item offset of the page to fetch; 0 for the first. */
@@ -217,9 +218,8 @@ export async function searchVideos(query: string, options: PagedSearchOptions = 
     q: query,
     vqd,
     p: safeSearchParam(options.safeSearch),
-    // The node sets no video filters; this is the empty filter list the
-    // library sent: time, definition, duration and licence, all unset.
-    f: ',,,',
+    // Time, definition, duration and license; all empty without a filter.
+    f: buildVideoFilterParam(options.videoFilters),
     s: String(offset),
   }, referer, 'video search');
 
