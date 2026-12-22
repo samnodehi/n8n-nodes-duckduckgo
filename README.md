@@ -672,7 +672,7 @@ The node surfaces specific, actionable error messages rather than generic failur
 | HTTP 403 | `Access denied. DuckDuckGo may have detected unusual search patterns.` |
 | HTTP 400 | `Invalid search query or parameters. Please check your input and try again.` |
 
-Most other failures keep their own description after `Error during <operation>:` — for example `Error during web search: DuckDuckGo server error. Please try again later.` for an HTTP 5xx on Web Search. The 429, 403 and 400 wording above is the same in all four searches; News and Video Search try their HTML fallback first, so these appear in the item only when the fallback finds nothing either. Wait before retrying a 429 or a 403: DuckDuckGo is refusing requests from this IP address, and an immediate retry only adds to them.
+Most other failures keep their own description after `Error during <operation>:` — for example `Error during web search: DuckDuckGo server error. Please try again later.` for an HTTP 5xx on Web Search. The 429, 403 and 400 wording above is the same in all four searches; News and Video Search try their HTML fallback first, so these appear in the item only when the fallback finds nothing either (a Video Search with filters has no fallback). Wait before retrying a 429 or a 403: DuckDuckGo is refusing requests from this IP address, and an immediate retry only adds to them.
 
 ### Bot-detection challenge (rate limiting)
 
@@ -684,7 +684,7 @@ The node now detects that page and returns, in `error` (Web and Image Search on 
 
 **What triggers it:** roughly fifteen or more requests from the same IP within a few minutes. The block is tied to the **IP address** — not to your account, query or region — lasts tens of minutes, and is not cleared by retrying or by changing User-Agent. The node therefore marks this error **non-retryable**: an immediate retry only prolongs the block.
 
-**Automatic back-off.** Once a challenge is seen, the node refuses further DuckDuckGo requests locally for about a minute instead of sending them, and says how many seconds remain: `DuckDuckGo served a bot-detection challenge moments ago, so this request was not sent. ... Requests resume automatically in 42s; reduce how frequently this node runs.` That is also what a News or Video Search item carries when the challenge arrives, because its HTML fallback is refused by the back-off the challenge just started. Every request made during a block is wasted and prolongs it, so this protects the shared IP rather than your workflow's throughput — requests resume on their own.
+**Automatic back-off.** Once a challenge is seen, the node refuses further DuckDuckGo requests locally for about a minute instead of sending them, and says how many seconds remain: `DuckDuckGo served a bot-detection challenge moments ago, so this request was not sent. ... Requests resume automatically in 42s; reduce how frequently this node runs.` That is also what a News or Video Search item carries when the challenge arrives, because its HTML fallback is refused by the back-off the challenge just started (a filtered Video Search has no fallback and carries the challenge text itself). Every request made during a block is wasted and prolongs it, so this protects the shared IP rather than your workflow's throughput — requests resume on their own.
 
 **If you hit it regularly:**
 
@@ -825,7 +825,7 @@ The following UI options were removed because they had no effect on execution or
 | Separate `searchFilters` collection | The UI collection was exposed but never read or applied |
 | Web Search `timePeriod` | The date-filter parameter was not included in the web search request body. **Since 32.19.0** Web Search has a working Time Period, stored as `timeFilter`; an old `timePeriod` in saved JSON is still ignored |
 | Image filter options (`size`, `color`, `type`, `layout`) | The `i.js` filter parameter is undocumented; smoke testing showed unreliable/silent behavior. **Since the Image Search filters were added** (see [Image Search](#image-search)) they exist again under new names, with every value tried once against the live endpoint and checked by the node against a fixed list. The new names are (`sizeFilter`, `colorFilter`, `typeFilter`, `layoutFilter`, plus `timeFilter` and `licenseFilter`); an old `size`, `color`, `type` or `layout` in saved JSON is still ignored |
-| Video filter options (`duration`, `resolution`, `publishedTime`) | Removed with the reliability and filter cleanup |
+| Video filter options (`duration`, `resolution`, `publishedTime`) | Removed with the reliability and filter cleanup. Video Search now has `durationFilter` and `timeFilter` (see [Video Search](#video-search)); the old names in saved JSON are still ignored |
 | Top-level `locale` option | Redundant with each operation's `Region` option; the per-operation Region (or the `wt-wt` default) is used instead |
 
 ### Output field changes
@@ -976,7 +976,7 @@ Extraction runs in a worker thread, one page at a time, with a 10-second limit p
 | Web Search | `directWebSearch` (html.duckduckgo.com POST) | None |
 | Image Search | `directImageSearch` (duckduckgo.com + i.js) | None |
 | News Search | `searchNews` (duckduckgo.com + news.js, paged) | HTML-based fallback |
-| Video Search | `searchVideos` (duckduckgo.com + v.js, paged) | HTML-based fallback |
+| Video Search | `searchVideos` (duckduckgo.com + v.js, paged) | HTML-based fallback (unfiltered searches only) |
 | Search Suggestions | `getAutocomplete` (duckduckgo.com/ac/) | None |
 
 There is no user-configurable backend selector. Each operation type uses the most reliable path available. Every path — primary and fallback — talks only to DuckDuckGo; no third-party search API is used.
