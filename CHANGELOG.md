@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Extract Page Content can read a long page in pieces.** A new option, Start Character (`pageContentStart`, default 0), begins the text at that character. When `pageContentMaxLength` leaves text out, the output now also carries `pageContentNextStart` (where to continue) and `pageContentLength` (the whole length), so an AI Agent or a loop can go on from there. Each piece downloads the page again. Also: a cut no longer falls between the two halves of an emoji or another character stored as a pair. The search operations' Fetch Page Content is unchanged apart from that last point. **What you might notice:** two extra fields on a cut Extract Page Content output; nothing else unless the option is set.
+- **Extract Page Content can read a long page in pieces.** A new option, Start Character (`pageContentStart`, default 0), begins the text at that character. When `pageContentMaxLength` leaves text out, the output now also carries `pageContentNextStart` (where to continue) and `pageContentLength` (the length of the extracted text), so an AI Agent or a loop can go on from there. Each piece downloads the page again. Also: a cut no longer falls between the two halves of an emoji or another character stored as a pair. The search operations' Fetch Page Content is unchanged apart from that last point. **What you might notice:** two extra fields on a cut Extract Page Content output (a page over 2 MB whose text fits the limit gets only `pageContentLength`, counted over the part that was read); nothing else unless the option is set.
 
 ### Changed
 
