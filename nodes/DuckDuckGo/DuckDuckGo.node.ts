@@ -325,6 +325,16 @@ export class DuckDuckGo implements INodeType {
             default: false,
             description: 'Whether to also return page metadata (title, author, published, excerpt, siteName) when the page is an article',
           },
+          {
+            displayName: 'Start Character',
+            name: 'pageContentStart',
+            type: 'number',
+            default: 0,
+            description: 'Where in the page text to begin, to read a long page in pieces: use pageContentNextStart of the previous output. Each piece downloads the page again.',
+            typeOptions: {
+              minValue: 0,
+            },
+          },
         ],
       },
 
@@ -2530,11 +2540,26 @@ export class DuckDuckGo implements INodeType {
             pageContentMaxLength?: number;
             pageContentTimeout?: number;
             includePageMetadata?: boolean;
+            pageContentStart?: unknown;
           };
+
+          // An expression or an AI Agent can hand over a digit string or nothing
+          const rawStart = extractOptions.pageContentStart ?? 0;
+          const start = typeof rawStart === 'number'
+            ? rawStart
+            : typeof rawStart === 'string' && /^\d*$/.test(rawStart.trim()) ? Number(rawStart) : NaN;
+          if (!Number.isInteger(start) || start < 0) {
+            throw new NodeOperationError(
+              this.getNode(),
+              `Start Character must be a whole number of 0 or more, got "${String(rawStart)}"`,
+              { itemIndex }
+            );
+          }
 
           const pc = await fetchPageContent(url.trim(), {
             maxLength: extractOptions.pageContentMaxLength ?? 2000,
             timeout: extractOptions.pageContentTimeout ?? 8000,
+            ...(start > 0 ? { start } : {}),
           });
 
           const json: IDataObject = {
@@ -2544,6 +2569,12 @@ export class DuckDuckGo implements INodeType {
           };
           if (pc.truncated) {
             json.pageContentTruncated = true;
+          }
+          if (pc.nextStart !== undefined) {
+            json.pageContentNextStart = pc.nextStart;
+          }
+          if ((pc.truncated || start > 0) && pc.length !== undefined) {
+            json.pageContentLength = pc.length;
           }
           if (pc.error) {
             json.error = pc.error;

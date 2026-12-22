@@ -261,6 +261,23 @@ describe('pageContent', () => {
       expect(result.truncated).toBe(false);
     });
 
+    it('reads from a start, and says so when the start is past the end of the text', async () => {
+      const page = () => ({
+        status: 200,
+        headers: { 'content-type': 'text/html' },
+        data: bodyOf('<body><p>Hello world</p></body>'),
+      });
+
+      mockedAxios.get = jest.fn().mockResolvedValue(page());
+      expect(await fetchPageContent('https://example.com', { start: 6 })).toMatchObject({ content: 'world', length: 11 });
+
+      mockedAxios.get = jest.fn().mockResolvedValue(page());
+      const past = await fetchPageContent('https://example.com', { start: 11 });
+      expect(past).toMatchObject({ content: '', truncated: false, length: 11 });
+      expect(past.error).toContain('past the end');
+      expect(past.nextStart).toBeUndefined();
+    });
+
     it('truncates long content to maxLength', async () => {
       const longText = 'word '.repeat(200).trim(); // ~999 chars
       mockedAxios.get = jest.fn().mockResolvedValue({
