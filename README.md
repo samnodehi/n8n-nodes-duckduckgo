@@ -271,6 +271,10 @@ Searches DuckDuckGo video results.
 | `maxResults` | number | 10 | How many results to ask for (1–100). An upper bound, not a promise — DuckDuckGo may simply have fewer. Fetched a page at a time (DuckDuckGo stepped by 60 in a live test), at most five pages |
 | `safeSearch` | options | Strict | `Strict`, `Moderate`, or `Off` |
 | `region` | string | wt-wt | Locale code |
+| `timeFilter` | string | (all time) | **Time Period** in the editor: only videos published in the past day (`d`), week (`w`) or month (`m`) |
+| `durationFilter` | string | (any) | **Duration** in the editor: `short` (under 4 minutes), `medium` (4 to 20 minutes) or `long` (over 20 minutes) |
+
+**About the two filters.** Both were checked against DuckDuckGo on 2026-12-22 with one query: every result was inside the chosen period and length. A short period can leave few videos (8 for the past day in that test). A value outside the lists is an error before any request. When nothing matches, the output carries `filtersRequested` and the canvas shows a warning. When a filtered search fails, the node reports the failure and does **not** use the [HTML fallback](#-fallback-behavior), which cannot filter. DuckDuckGo's definition and license filters are not offered: in the same test the definition values changed almost nothing and the two license values returned one identical list.
 
 **Example:**
 
@@ -446,7 +450,7 @@ This uses DuckDuckGo's suggestion endpoint, which needs no VQD token and returns
 | Web Search | `useSearchOperators`, `searchOperators`, `timeFilter` (`d`, `w`, `m`, `y`), `fetchPageContent` (+ `pageContentMaxResults`, `pageContentMaxLength`, `pageContentTimeout`) |
 | News Search | `timePeriod` (`d`, `w`, `m`, `y`), `fetchPageContent` (+ `pageContentMaxResults`, `pageContentMaxLength`, `pageContentTimeout`) |
 | Image Search | `timeFilter` (`Day`, `Week`, `Month`, `Year`), `sizeFilter`, `colorFilter`, `typeFilter`, `layoutFilter`, `licenseFilter` (values in [Image Search](#image-search)) |
-| Video Search | *(none beyond common)* |
+| Video Search | `timeFilter` (`d`, `w`, `m`), `durationFilter` (`short`, `medium`, `long`) |
 | Extract Page Content | `url`, `pageContentMaxLength`, `pageContentTimeout`, `includePageMetadata`, `pageContentStart` |
 | Instant Answer | `instantAnswerQuery` |
 
@@ -637,7 +641,7 @@ anything risks breaking a working link for no gain.
 
 **News Search** and **Video Search** request DuckDuckGo's `news.js` and `v.js` directly, the way DuckDuckGo's own results page does.
 
-If the primary path fails (e.g. DuckDuckGo returns a server error or no parseable results), the node automatically attempts an alternative HTML-based fallback search.
+If the primary path fails (e.g. DuckDuckGo returns a server error or no parseable results), the node automatically attempts an alternative HTML-based fallback search. The exception is a Video Search with a Time Period or Duration filter: the fallback cannot apply them, so the node returns the error instead.
 
 When fallback results are returned:
 

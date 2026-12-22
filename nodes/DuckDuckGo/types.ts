@@ -33,6 +33,8 @@ export interface SearchOptions {
   safeSearch?: SafeSearchLevel;
   locale?: string;
   time?: SearchTimeType | string;
+  /** Video Search only; set only when a filter is chosen. */
+  videoFilters?: { timeFilter?: string; durationFilter?: string };
 }
 
 /**
