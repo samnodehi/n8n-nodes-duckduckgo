@@ -1,3 +1,25 @@
+# v32.21.0 — More than ten web results, long pages in pieces, video filters
+
+**Release Date:** 2026-12-22
+
+**Update if you ask Web Search for more than ten results, read pages longer than your text limit, or want to limit videos by age or length.** A Web Search with Maximum Results above 10 now sends more requests than before.
+
+---
+
+## What changed
+
+- **Fixed: Web Search returned about ten results whatever Maximum Results said.** Above 10 it now asks for further result pages, at most five pages, with a pause of one to two seconds before each. In a live test, 25 results for the past week came in two requests with no address twice. Pages have held 10 to 15 results, so 100 is not expected to be reached; a warning on the canvas says when a later page fails or the page limit ends the search.
+- **Extract Page Content can read a long page in pieces.** The new option Start Character (`pageContentStart`) begins the text at that character. When the text is cut at your length limit, the output carries `pageContentNextStart` (where to continue) and `pageContentLength`. Each piece downloads the page again. A piece that is not the last ends with `…`, which is not part of the page. A cut no longer splits an emoji into two halves.
+- **Video Search has two optional filters:** Time Period (`timeFilter`: past day, week or month) and Duration (`durationFilter`: short, medium 4 to 20 minutes, long over 20). `short` means mostly under 4 minutes: in a live test 7 of 51 videos were between 4 and 20. A value outside the lists is an error before any request; when nothing matches, the output carries `filtersRequested` and a warning. A filtered search that fails reports the failure instead of falling back to unfiltered web links.
+- **n8n 3:** this node is not verified by n8n, so set `N8N_UNVERIFIED_PACKAGES_ENABLED=true` before you install or update it there, and before you upgrade n8n from 2.x. The README has the details.
+- **Correction:** the 32.20.0 notes said axios 1.21.1; that release asks for `^1.22.0`.
+
+## What you might notice
+
+A Web Search with Maximum Results above 10 returns more results, takes a few seconds longer and sends up to four more requests per item. Those count towards DuckDuckGo's rate limit, so lower the number if you loop over many queries. At 10 or less nothing changes. An Extract Page Content output cut at your length limit has two extra fields. The video filters and Start Character do nothing until you set them.
+
+---
+
 # v32.20.0 — Image Search filters, and errors after the first item
 
 **Release Date:** 2026-12-06
