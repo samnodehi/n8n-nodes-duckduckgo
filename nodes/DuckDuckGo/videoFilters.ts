@@ -5,9 +5,10 @@
  * parameter, `f`, with four fixed positions: time, definition, duration,
  * license. A position holds `name:value`, or nothing. The node offers the two
  * that could be checked against what comes back, in a live test on 2026-12-22:
- * with a time period every result was published within that day, week or month,
- * and with a duration every result's length was in that range (under 4 minutes,
- * 4 to 20, over 20). Definition `high` returned almost the unfiltered list (49
+ * with a time period every result was published within that day, week or month;
+ * with `medium` every result was 4 to 20 minutes long and with `long` over 20;
+ * with `short` 44 of 51 were under 4 minutes and the other 7 between 4 and 20,
+ * so it is offered as "mostly" under 4 minutes. Definition `high` returned almost the unfiltered list (49
  * of 53 videos the same) and `standard` exactly the unfiltered list, and the two
  * license values returned one identical list, so neither is offered.
  *
