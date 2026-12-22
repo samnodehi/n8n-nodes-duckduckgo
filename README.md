@@ -38,7 +38,7 @@ An n8n community node for DuckDuckGo search. Search the web, find images, discov
 - **Extract Page Content operation**: Give any URL → clean main text + metadata (a "read any page" tool for AI Agents)
 - **Instant Answer operation**: Direct answers, abstracts, and definitions from DuckDuckGo's free Instant Answer API
 - **Search Suggestions operation**: Query autocomplete from DuckDuckGo's suggestion endpoint — the surface least affected by rate limiting
-- **Ranking rules**: Boost, downrank or discard results by domain or URL, applied locally to results already fetched — no extra requests, no service
+- **Ranking rules**: Boost, downrank or discard results by domain or URL, applied locally, with no outside service
 
 ---
 
@@ -48,7 +48,7 @@ An n8n community node for DuckDuckGo search. Search the web, find images, discov
 - **Works as an n8n AI Agent tool** — attach it to any Agent node; no extra setup needed
 - **Four search types in one node** — Web, Image, News, and Video from a single, consistent interface
 - **Clean JSON output designed for automation** — predictable field names, no noise, easy to wire into downstream nodes
-- **A short result set says why** — if the node returns fewer results than you asked for because something stopped it, it warns on the canvas with how many it asked for, how many it got and why, rather than handing back a quietly short list. **News and Video fetch further pages** when you ask for more than the first page holds (for News, 26–30 results a page in tests), following DuckDuckGo's own next-page pointer, dropping results DuckDuckGo repeats across pages, and stopping at five pages to spare your IP's rate limit
+- **A short result set says why** — if the node returns fewer results than you asked for because something stopped it, it warns on the canvas with how many it asked for, how many it got and why, rather than handing back a quietly short list. **Web, News and Video fetch further pages** when you ask for more than the first page holds (in tests, 10–15 results a page for Web and 26–30 for News), following DuckDuckGo's own next-page pointer, dropping results DuckDuckGo repeats across pages, and stopping at five pages to spare your IP's rate limit
 - **Fallback labels for News and Video** — when results come from the fallback path, `isFallback: true` tells you so
 
 ---
@@ -103,7 +103,7 @@ Searches DuckDuckGo and returns organic web results.
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `query` | string | required | Search terms |
-| `maxResults` | number | 10 | How many results to ask for (1–100). An upper bound, not a promise — DuckDuckGo may simply have fewer |
+| `maxResults` | number | 10 | How many results to ask for (1–100). An upper bound, not a promise — DuckDuckGo may simply have fewer. Up to 10 is one request. Above 10, further result pages are requested if the first holds too few, at most five in all, with a pause of one to two seconds before each; a page has held 10–15 results, so five pages are not expected to reach 100, and the node warns when it stops there |
 | `safeSearch` | options | Strict | `Strict`, `Moderate`, or `Off` |
 | `region` | string | wt-wt | Locale code (e.g. `de-de`, `fr-fr`) |
 | `timeFilter` | string | (all time) | **Time Period** in the editor: asks DuckDuckGo to limit the results to pages from `d` (past day), `w` (past week), `m` (past month) or `y` (past year); empty is all time and sends no limit. Pages without a date can be left out too, so the list may be shorter. Unlike News Search, whose Time Period defaults to the past week, Web Search without the option is not limited. Any other value is an error, not an unfiltered search |
@@ -558,8 +558,9 @@ Available on Web, News and Video Search under **Options → Ranking Rules**.
 - **Rules run before Maximum Results**, which is the reason to do this here
   rather than in a Filter node afterwards — there, discarding two of ten leaves
   you with eight. How much that buys depends on the operation: **Web Search**
-  fetches everything the request returned and cuts afterwards, so a discard is
-  backfilled from further down and you still get the number you asked for.
+  cuts after the rules, so a discard is backfilled from further down; with
+  Maximum Results above 10 it also goes on fetching pages until enough results
+  survive the rules, and at 10 or less it has only the first page to fill from.
   **News and Video** fetch pages until they hold about as many results as you
   asked for, so a discard can leave you short; raise **Maximum Results** to
   compensate, bearing in mind that each extra page is one more request.
@@ -569,13 +570,14 @@ Available on Web, News and Video Search under **Options → Ranking Rules**.
 - Rules apply to fallback results too, since which site a result came from does
   not depend on which path fetched it.
 
-Nothing here contacts anything. No rule causes a request, and none of this is
-sent anywhere — it is applied to the list already in memory.
+Nothing is sent anywhere: a rule is applied to the list in memory. The one
+effect on requests is Web Search with Maximum Results above 10, which may fetch
+further result pages to make up for what the rules discard.
 
 > Two things rules do **not** apply to: **Image Search**, which has no ranking
 > option, and **Return Raw Results**, which returns DuckDuckGo's response before
-> the node processes it — for News and Video, the pages collected with repeated
-> results removed.
+> the node processes it — when several pages were fetched, the pages collected
+> with repeated results removed.
 
 ### Example
 
@@ -669,7 +671,7 @@ Most other failures keep their own description after `Error during <operation>:`
 
 DuckDuckGo answers a client it considers automated with a human-verification page instead of results. That page is served with **HTTP 202**, which ordinary HTTP clients treat as success — so earlier versions parsed it, found no result blocks, and returned an **empty array with no error at all**.
 
-The node now detects that page and returns, in `error` (Web and Image Search on the request that meets it):
+The node now detects that page and returns, in `error` (Web and Image Search on the request that meets it; a Web Search that meets it on a later result page instead returns what it already has and warns with this reason):
 
 > `DuckDuckGo served a bot-detection challenge instead of results. This blocks the IP address your n8n instance sends requests from, typically for tens of minutes. Wait before retrying, and reduce how frequently this node runs — shared or cloud IP addresses are affected sooner.`
 
@@ -680,7 +682,7 @@ The node now detects that page and returns, in `error` (Web and Image Search on 
 **If you hit it regularly:**
 
 - Space executions out, and put a **Wait** node between iterations of a loop
-- Reduce **Max Results** and avoid re-running the same workflow in tight cycles
+- Reduce **Max Results** (for Web, News and Video Search, each further page is one more request) and avoid re-running the same workflow in tight cycles
 - On shared hosting you share an outbound IP with other tenants, so the threshold is reached sooner
 - Enable **Cache Settings** so repeated identical queries do not reach DuckDuckGo again
 - The **Search Suggestions** operation uses a different, much lighter endpoint and is the least affected by this limit

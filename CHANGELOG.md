@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Web Search returned only the first page, about ten results, whatever Maximum Results said.** Above 10 it now follows the "Next" form of the result page, as News and Video already follow their next page: at most five pages, a pause of one to two seconds before each further one, repeated addresses dropped, and a warning on the canvas when a later page fails or the page limit ends the search. With ranking rules, pages are fetched until enough results survive them. A live test on 2026-12-22 asked for 25 results for the past week and got 25 different ones in two requests; pages have held 10–15 results, so 100 is not expected to be reached. Web Search entries in the cache are now separate for searches with and without ranking rules. **What you might notice:** a workflow with Maximum Results above 10 gets more results, takes a few seconds longer and sends up to four more requests per item, which counts towards DuckDuckGo's rate limit; 10 or less is one request as before.
+
 - **The 32.20.0 notes named the wrong axios version.** They said 1.21.1; the released `package.json` asks for `^1.22.0`. The proxy behaviour described for 32.20.0 was checked again on 1.22.0 and is the same.
 
 ---

@@ -1,11 +1,11 @@
 /**
- * Paging through DuckDuckGo News and Video results.
+ * Paging through DuckDuckGo Web, News and Video results.
  *
  * Each page names the offset of the next one, and paging follows that rather
  * than counting: live News pages of 30, 28, 26 and 22 results all named offsets
  * in fixed steps of 30, and Video stepped by 60, so a count drifts from
  * DuckDuckGo's own figure. Where a page names no next offset, there is nothing
- * more to fetch.
+ * more to fetch. For Web the offset comes from the page's "Next" form.
  *
  * DuckDuckGo repeats itself across pages - a live second page repeated 12 of
  * its 22 results from the first - so results are de-duplicated as they are
@@ -64,12 +64,15 @@ function dedupeKey(item: { url?: string | null }): string | undefined {
  * @param fetchPage - Fetches the page at `offset`, with the token the first
  *   page was served under.
  * @param onPage - Called before each page after the first is requested.
+ * @param countKept - How many of the collected results will survive filtering
+ *   by the caller. Paging goes on until that many reach `maxResults`.
  */
 export async function collectPages<T extends { url?: string | null }>(
   firstPage: ResultPage<T>,
   maxResults: number,
   fetchPage: (offset: number, vqd: string) => Promise<ResultPage<T>>,
   onPage?: (page: number, offset: number) => void,
+  countKept: (results: T[]) => number = (results) => results.length,
 ): Promise<CollectedResults<T>> {
   const results: T[] = [];
   const seen = new Set<string>();
@@ -89,7 +92,7 @@ export async function collectPages<T extends { url?: string | null }>(
   add(firstPage.results ?? []);
 
   let current = firstPage;
-  for (let page = 2; results.length < maxResults; page++) {
+  for (let page = 2; countKept(results) < maxResults; page++) {
     const offset = current.nextOffset;
     if (offset === undefined) {
       break;
