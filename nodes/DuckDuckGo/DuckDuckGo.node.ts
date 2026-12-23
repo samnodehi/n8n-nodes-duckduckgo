@@ -3,6 +3,7 @@
  */
 import {
   IExecuteFunctions,
+  INode,
   INodeExecutionData,
   INodeType,
   INodeTypeDescription,
@@ -22,6 +23,7 @@ import {
   pauseBeforeNextPage,
   WEB_PAGE_SIZE,
 } from './directSearch';
+import { buildDateRange } from './dateRange';
 import { validateImageFilters, hasImageFilters, ImageFilters } from './imageFilters';
 import { takeStoredVqd, storeVqd } from './vqdStore';
 import { applyRankingRules, rulesFromOptions, rankingRulesProperty } from './resultRanking';
@@ -63,7 +65,7 @@ import {
 import { buildSearchQuery, normaliseSearchOperators, validateSearchOperators, OPERATOR_INFO } from './searchOperators';
 import { fallbackNewsSearch, fallbackVideoSearch, FallbackSearchResponse } from './fallbackSearch';
 import { validateVideoFilters } from './videoFilters';
-import { fetchPageContent, fetchPageContents } from './pageContent';
+import { fetchPageContent, fetchPageContents, PageFormat, toPageFormat } from './pageContent';
 import { getInstantAnswer } from './instantAnswer';
 import { getAutocomplete } from './autocomplete';
 import { getCooldownReason } from './challengeCooldown';
@@ -130,6 +132,15 @@ const FUNCTION_WORDS = new Set((
   'not but you your they their our his her its about into over under after before between can could will would should may than then there'
 ).split(' '));
 
+/** The Output Format option; an unknown value is an error of the item. */
+function readPageFormat(node: INode, itemIndex: number, value: unknown): PageFormat {
+  try {
+    return toPageFormat(value);
+  } catch (error) {
+    throw new NodeOperationError(node, error as Error, { itemIndex });
+  }
+}
+
 /**
  * Opt-in enrichment: fetch the top-N result pages and attach their extracted
  * main text as `pageContent` (with `pageContentTruncated` / `pageContentError`
@@ -144,6 +155,7 @@ async function enrichWithPageContent(
     pageContentMaxLength?: number;
     pageContentTimeout?: number;
     includePageMetadata?: boolean;
+    pageContentFormat?: unknown;
   },
   debugLog: DebugLogger | undefined,
   operation: string,
@@ -155,6 +167,7 @@ async function enrichWithPageContent(
   const pcOptions = {
     timeout: pageOpts.pageContentTimeout ?? 8000,
     maxLength: pageOpts.pageContentMaxLength ?? 2000,
+    format: toPageFormat(pageOpts.pageContentFormat),
   };
 
   // Initialise the field on every returned result for predictable output.
@@ -182,6 +195,8 @@ async function enrichWithPageContent(
       if (pc.meta.published) r.json.pagePublished = pc.meta.published;
       if (pc.meta.excerpt) r.json.pageExcerpt = pc.meta.excerpt;
       if (pc.meta.siteName) r.json.pageSiteName = pc.meta.siteName;
+      if (pc.meta.modified) r.json.pageModified = pc.meta.modified;
+      if (pc.meta.language) r.json.pageLanguage = pc.meta.language;
     }
   });
 
@@ -326,11 +341,30 @@ export class DuckDuckGo implements INodeType {
             },
           },
           {
+            displayName: 'Output Format',
+            name: 'pageContentFormat',
+            type: 'options',
+            default: 'text',
+            description: 'How the page text is written',
+            options: [
+              {
+                name: 'Plain Text',
+                value: 'text',
+                description: 'Only the words, without headings, links or tables',
+              },
+              {
+                name: 'Markdown',
+                value: 'markdown',
+                description: 'Keeps headings, lists, tables, code and links, which a language model can use; the text gets longer',
+              },
+            ],
+          },
+          {
             displayName: 'Include Page Metadata',
             name: 'includePageMetadata',
             type: 'boolean',
             default: false,
-            description: 'Whether to also return page metadata (title, author, published, excerpt, siteName) when the page is an article',
+            description: 'Whether to also return what the page says about itself: title, author, published, modified, excerpt, siteName and language, each only if the page has it',
           },
           {
             displayName: 'Start Character',
@@ -546,7 +580,36 @@ export class DuckDuckGo implements INodeType {
                 value: TimePeriod.PastYear,
                 description: 'Last 365 days',
               },
+              {
+                name: 'Custom Range',
+                value: TimePeriod.CustomRange,
+                description: 'Between From Date and To Date',
+              },
             ],
+          },
+          {
+            displayName: 'From Date',
+            name: 'dateFrom',
+            type: 'dateTime',
+            default: '',
+            description: 'First day of the range. Only the day counts, not the time. An expression can give text such as 2026-01-31.',
+            displayOptions: {
+              show: {
+                timeFilter: [TimePeriod.CustomRange],
+              },
+            },
+          },
+          {
+            displayName: 'To Date',
+            name: 'dateTo',
+            type: 'dateTime',
+            default: '',
+            description: 'Last day of the range, or empty for today (UTC). Only the day counts, not the time.',
+            displayOptions: {
+              show: {
+                timeFilter: [TimePeriod.CustomRange],
+              },
+            },
           },
           {
             displayName: 'Return Raw Results',
@@ -610,11 +673,35 @@ export class DuckDuckGo implements INodeType {
             },
           },
           {
+            displayName: 'Output Format',
+            name: 'pageContentFormat',
+            type: 'options',
+            default: 'text',
+            description: 'How the page text is written',
+            options: [
+              {
+                name: 'Plain Text',
+                value: 'text',
+                description: 'Only the words, without headings, links or tables',
+              },
+              {
+                name: 'Markdown',
+                value: 'markdown',
+                description: 'Keeps headings, lists, tables, code and links, which a language model can use; the text gets longer',
+              },
+            ],
+            displayOptions: {
+              show: {
+                fetchPageContent: [true],
+              },
+            },
+          },
+          {
             displayName: 'Include Page Metadata',
             name: 'includePageMetadata',
             type: 'boolean',
             default: false,
-            description: 'Whether to also add page metadata (pageTitle, pageAuthor, pagePublished, pageExcerpt, pageSiteName) when the page is an article',
+            description: 'Whether to also add what the page says about itself: pageTitle, pageAuthor, pagePublished, pageModified, pageExcerpt, pageSiteName and pageLanguage, each only if the page has it',
             displayOptions: {
               show: {
                 fetchPageContent: [true],
@@ -1152,11 +1239,35 @@ export class DuckDuckGo implements INodeType {
             },
           },
           {
+            displayName: 'Output Format',
+            name: 'pageContentFormat',
+            type: 'options',
+            default: 'text',
+            description: 'How the page text is written',
+            options: [
+              {
+                name: 'Plain Text',
+                value: 'text',
+                description: 'Only the words, without headings, links or tables',
+              },
+              {
+                name: 'Markdown',
+                value: 'markdown',
+                description: 'Keeps headings, lists, tables, code and links, which a language model can use; the text gets longer',
+              },
+            ],
+            displayOptions: {
+              show: {
+                fetchPageContent: [true],
+              },
+            },
+          },
+          {
             displayName: 'Include Page Metadata',
             name: 'includePageMetadata',
             type: 'boolean',
             default: false,
-            description: 'Whether to also add page metadata (pageTitle, pageAuthor, pagePublished, pageExcerpt, pageSiteName) when the page is an article',
+            description: 'Whether to also add what the page says about itself: pageTitle, pageAuthor, pagePublished, pageModified, pageExcerpt, pageSiteName and pageLanguage, each only if the page has it',
             displayOptions: {
               show: {
                 fetchPageContent: [true],
@@ -1401,6 +1512,8 @@ export class DuckDuckGo implements INodeType {
             region?: string;
             safeSearch?: number;
             timeFilter?: string;
+            dateFrom?: unknown;
+            dateTo?: unknown;
             returnRawResults?: boolean;
             useSearchOperators?: boolean;
             searchOperators?: unknown;
@@ -1409,7 +1522,11 @@ export class DuckDuckGo implements INodeType {
             pageContentMaxLength?: number;
             pageContentTimeout?: number;
             includePageMetadata?: boolean;
+            pageContentFormat?: unknown;
           };
+
+          // Before the search, so that a wrong value does not cost a request
+          if (options.fetchPageContent) readPageFormat(this.getNode(), itemIndex, options.pageContentFormat);
 
           // Enhanced query processing for better results
           let enhancedQuery = query;
@@ -1447,11 +1564,17 @@ export class DuckDuckGo implements INodeType {
 
           // The option is a list, but an expression or a tool input can give any text: an unknown period is an error, not an unfiltered search
           // that looks filtered.
-          const timeFilter = options.timeFilter == null ? '' : String(options.timeFilter);
-          if (timeFilter !== '' && !['d', 'w', 'm', 'y'].includes(timeFilter)) {
+          let timeFilter = options.timeFilter == null ? '' : String(options.timeFilter);
+          if (timeFilter === TimePeriod.CustomRange) {
+            try {
+              timeFilter = buildDateRange(options.dateFrom, options.dateTo);
+            } catch (error) {
+              throw new NodeOperationError(this.getNode(), error as Error, { itemIndex });
+            }
+          } else if (timeFilter !== '' && !['d', 'w', 'm', 'y'].includes(timeFilter)) {
             throw new NodeOperationError(
               this.getNode(),
-              `Invalid Time Period "${timeFilter.slice(0, 40)}": use d (past day), w (past week), m (past month), y (past year) or leave it empty for all time`,
+              `Invalid Time Period "${timeFilter.slice(0, 40)}": use d (past day), w (past week), m (past month), y (past year), custom (with From Date and To Date) or leave it empty for all time`,
               { itemIndex },
             );
           }
@@ -1961,7 +2084,9 @@ export class DuckDuckGo implements INodeType {
             pageContentMaxLength?: number;
             pageContentTimeout?: number;
             includePageMetadata?: boolean;
+            pageContentFormat?: unknown;
           };
+          if (newsSearchOptions.fetchPageContent) readPageFormat(this.getNode(), itemIndex, newsSearchOptions.pageContentFormat);
 
           const searchOptions: SearchOptions = {
             safeSearch: getSafeSearchType(newsSearchOptions.safeSearch ?? DEFAULT_PARAMETERS.SAFE_SEARCH),
@@ -2601,6 +2726,7 @@ export class DuckDuckGo implements INodeType {
             pageContentMaxLength?: number;
             pageContentTimeout?: number;
             includePageMetadata?: boolean;
+            pageContentFormat?: unknown;
             pageContentStart?: unknown;
           };
 
@@ -2617,9 +2743,12 @@ export class DuckDuckGo implements INodeType {
             );
           }
 
+          const format = readPageFormat(this.getNode(), itemIndex, extractOptions.pageContentFormat);
+
           const pc = await fetchPageContent(url.trim(), {
             maxLength: extractOptions.pageContentMaxLength ?? 2000,
             timeout: extractOptions.pageContentTimeout ?? 8000,
+            format,
             ...(start > 0 ? { start } : {}),
           });
 
@@ -2646,6 +2775,8 @@ export class DuckDuckGo implements INodeType {
             if (pc.meta.published) json.published = pc.meta.published;
             if (pc.meta.excerpt) json.excerpt = pc.meta.excerpt;
             if (pc.meta.siteName) json.siteName = pc.meta.siteName;
+            if (pc.meta.modified) json.modified = pc.meta.modified;
+            if (pc.meta.language) json.language = pc.meta.language;
           }
 
           results = [{ json, pairedItem: { item: itemIndex } }];
@@ -2676,8 +2807,11 @@ export class DuckDuckGo implements INodeType {
             image: ia.image,
             type: ia.type,
             relatedTopics: ia.relatedTopics,
+            ...(ia.entity ? { entity: ia.entity } : {}),
+            ...(ia.officialWebsite ? { officialWebsite: ia.officialWebsite } : {}),
+            ...(ia.infobox ? { infobox: ia.infobox } : {}),
             sourceType: 'instantAnswer',
-          };
+          } as IDataObject;
           if (ia.error) {
             json.error = ia.error;
           }

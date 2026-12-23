@@ -29,6 +29,13 @@ describeBuilt('runExtraction in a worker', () => {
     expect(result.content).toContain('interesting topic');
   });
 
+  it('hands the format, the address and the start over to the worker', async () => {
+    const html = article.replace('</article>', '<p>See <a href="more">more</a>.</p></article>');
+    const result = await runExtraction(html, 0, { workerFile, format: 'markdown', url: 'https://example.com/a/', start: 50 });
+    expect(result.content).toContain('[more](https://example.com/a/more)');
+    expect(result.content).not.toContain('This is a sufficiently');
+  });
+
   it('stops a page built to be slow to parse, without blocking the main thread', async () => {
     // Readability is superlinear in nesting depth: 3,000 nested divs take far
     // longer than the deadline, in a page of about 33 KB.

@@ -5,7 +5,7 @@
  */
 
 import { parentPort, workerData } from 'worker_threads';
-import { extractFromHtml } from './pageContent';
+import { extractFromHtml, PageOptions } from './pageContent';
 
-const { html, maxLength, start } = workerData as { html: string; maxLength: number; start?: number };
-parentPort?.postMessage(extractFromHtml(html, maxLength, start));
+const { html, maxLength, options } = workerData as { html: string; maxLength: number; options?: PageOptions };
+parentPort?.postMessage(extractFromHtml(html, maxLength, options));

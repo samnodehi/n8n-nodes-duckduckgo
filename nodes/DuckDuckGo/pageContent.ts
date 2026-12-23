@@ -20,6 +20,9 @@ import { Worker } from 'worker_threads';
 import { Readability } from '@mozilla/readability';
 import { parseHTML } from 'linkedom';
 import { BROWSER_USER_AGENT } from './constants';
+import { findTagEnd, isSpace } from './htmlScan';
+import { htmlToMarkdown } from './markdown';
+import { headOf, PageMeta, readPageMeta } from './pageMeta';
 import { decodeBody } from './textDecoding';
 import { createGuardedLookup, getUrlBlockReason, isBlockedHost } from './urlGuard';
 
@@ -60,19 +63,17 @@ export interface PageContentOptions {
   maxBytes?: number;
   /** Character of the extracted text to begin at, to read a long page in pieces (default 0). */
   start?: number;
+  /** Plain text (default), or Markdown that keeps headings, lists, tables, code and links. */
+  format?: PageFormat;
 }
 
-export interface PageMeta {
-  /** Article title. */
-  title?: string;
-  /** Author / byline. */
-  author?: string;
-  /** Short excerpt or description. */
-  excerpt?: string;
-  /** Published time as reported by the page. */
-  published?: string;
-  /** Site name. */
-  siteName?: string;
+export type PageFormat = 'text' | 'markdown';
+
+/** The Output Format option as stored; an expression can give anything, and an unknown format must not pass for one. */
+export function toPageFormat(value: unknown): PageFormat {
+  if (value === undefined || value === null || value === '') return 'text';
+  if (value === 'text' || value === 'markdown') return value;
+  throw new Error(`Invalid Output Format "${String(value).slice(0, 40)}": use text or markdown`);
 }
 
 export interface PageContentResult {
@@ -80,7 +81,7 @@ export interface PageContentResult {
   content: string;
   /** True when the text was cut to fit maxLength, or only the first maxBytes of the page were read. */
   truncated: boolean;
-  /** Article metadata, present only when Readability identified an article. */
+  /** What the page declares about itself, completed by Readability for an article. */
   meta?: PageMeta;
   /** Characters in the whole extracted text, of which `content` is all or a piece. */
   length?: number;
@@ -142,7 +143,7 @@ export function decodeEntities(text: string): string {
  * Extract readable main text from an HTML document using a lightweight,
  * dependency-free heuristic.
  */
-export function extractMainText(html: string): string {
+export function extractMainText(html: string, toText: (fragment: string) => string = htmlFragmentToText): string {
   if (!html) return '';
   let s = html;
 
@@ -159,7 +160,7 @@ export function extractMainText(html: string): string {
   const body = s.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
   if (body) s = body[1];
 
-  return htmlFragmentToText(s);
+  return toText(s);
 }
 
 /** A tag, with quoted attribute values that may contain '>'. */
@@ -196,7 +197,7 @@ const LINK_DENSITY_SELECTOR = 'ul,ol,div,section,table';
  * not wrapped in <nav>), then extracts text from the main article/body. Returns
  * null on failure so the caller can fall back to the regex heuristic.
  */
-export function extractWithDomHeuristic(html: string): string | null {
+export function extractWithDomHeuristic(html: string, toText: (fragment: string) => string = htmlFragmentToText): string | null {
   if (!html) return null;
   try {
     const doc: any = parseHTML(html).document;
@@ -214,7 +215,7 @@ export function extractWithDomHeuristic(html: string): string | null {
     });
     const container = doc.querySelector('article') || doc.querySelector('main') || doc.body;
     const fragment: string = container ? container.innerHTML : '';
-    const text = htmlFragmentToText(fragment);
+    const text = toText(fragment);
     return text.length > 0 ? text : null;
   } catch {
     return null;
@@ -249,17 +250,18 @@ export interface ReadabilityResult {
  * linkedom DOM. Returns null when no substantial article is found, so the
  * caller can fall back to the heuristic extractor. Never throws.
  */
-export function extractWithReadability(html: string): ReadabilityResult | null {
+export function extractWithReadability(html: string, markdown?: (fragment: string) => string): ReadabilityResult | null {
   if (!html) return null;
   try {
     const { document } = parseHTML(html);
     // linkedom's Document is structurally compatible enough for Readability;
     // cast to any because this project does not include the DOM lib types.
-    const article = new Readability(document as any).parse();
+    // Classes name the language of a code block, which only Markdown shows
+    const article = new Readability(document as any, { keepClasses: markdown !== undefined }).parse();
     if (article && article.textContent && (article.length ?? 0) >= MIN_READABLE_LENGTH) {
       // Not article.textContent: it glues the text of neighbouring elements together ("Model update5 days ago"), so a sentence would start in the
       // middle of a word. The markup is turned into text the same way as for the other extractors, where every tag is a break.
-      const text = article.content ? htmlFragmentToText(article.content) : normaliseWhitespace(article.textContent);
+      const text = article.content ? (markdown ?? htmlFragmentToText)(article.content) : normaliseWhitespace(article.textContent);
       if (text.length === 0) return null;
       const meta: PageMeta = {};
       if (article.title) meta.title = article.title;
@@ -363,16 +365,55 @@ export function pieceOfText(text: string, maxLength: number, start = 0): Extract
   };
 }
 
+/** What extraction needs to know besides the HTML and the length limit. */
+export interface PageOptions {
+  /** See PageContentOptions.start. */
+  start?: number;
+  /** See PageContentOptions.format. */
+  format?: PageFormat;
+  /** Address the page was read from, after redirects. */
+  url?: string;
+}
+
+/** The address relative links of a page start from: its <base>, or its own address. */
+function baseAddress(html: string, url: string | undefined): string | undefined {
+  const base = headOf(html).match(/<base\b[^<>]*?\shref\s*=\s*["']?([^"'\s<>]+)/i)?.[1];
+  if (!base) return url;
+  try {
+    return new URL(decodeEntities(base), url).href;
+  } catch {
+    return url;
+  }
+}
+
 /**
  * Three-tier extraction: Readability (with metadata) for clean article text;
  * a linkedom DOM heuristic (drops menus by link density) when Readability
  * finds no article; and the regex heuristic as a last resort.
  */
-export function extractFromHtml(html: string, maxLength: number, start = 0): ExtractedText {
-  const readable = extractWithReadability(html);
+export function extractFromHtml(html: string, maxLength: number, options: PageOptions = {}): ExtractedText {
+  const { start = 0, url } = options;
+  const base = options.format === 'markdown' ? baseAddress(html, url) : undefined;
+  const toMarkdown = (fragment: string): string => {
+    try {
+      return htmlToMarkdown(fragment, base);
+    } catch {
+      // The converter recurses and can run out of stack on very deep nesting; the words are better than an error
+      return htmlFragmentToText(fragment);
+    }
+  };
+  const markdown = options.format === 'markdown' ? toMarkdown : undefined;
+  const readable = extractWithReadability(html, markdown);
   const rawText = readable
     ? readable.text
-    : (extractWithDomHeuristic(html) ?? extractMainText(html));
+    : (extractWithDomHeuristic(html, markdown) ?? extractMainText(html, markdown));
+  // Readability's values come first, so the fields it finds are the same as before
+  const meta: PageMeta = { ...readPageMeta(html), ...readable?.meta };
+  const withMeta = Object.keys(meta).length > 0 ? { meta } : {};
+  if (markdown) {
+    // Line breaks and indentation are part of Markdown, so its pieces are cut as those of a text file
+    return { ...pieceOfText(rawText, maxLength, start), ...withMeta };
+  }
   const from = startPoint(rawText, start);
   const rest = rawText.slice(from);
   const { text, truncated } = truncateText(rest, maxLength);
@@ -381,10 +422,8 @@ export function extractFromHtml(html: string, maxLength: number, start = 0): Ext
     truncated,
     length: rawText.length,
     ...(truncated ? { nextStart: from + cutPoint(rest, maxLength) } : {}),
+    ...withMeta,
   };
-  if (readable && Object.keys(readable.meta).length > 0) {
-    result.meta = readable.meta;
-  }
   return result;
 }
 
@@ -418,9 +457,7 @@ const WORKER_UNAVAILABLE = new Set([
   'ERR_WORKER_UNSUPPORTED_OPERATION',
 ]);
 
-export interface ExtractionOptions {
-  /** See PageContentOptions.start. */
-  start?: number;
+export interface ExtractionOptions extends PageOptions {
   /** Compiled worker script; defaults to the one built next to this file. */
   workerFile?: string;
   timeoutMs?: number;
@@ -441,6 +478,7 @@ export async function runExtraction(
 ): Promise<ExtractedText> {
   const workerFile = options.workerFile ?? path.join(__dirname, 'extractWorker.js');
   const timeoutMs = options.timeoutMs ?? EXTRACTION.timeoutMs;
+  const pageOptions: PageOptions = { start: options.start, format: options.format, url: options.url };
   const failed = (error: string): ExtractedText => ({ content: '', truncated: false, error });
 
   let worker: Worker | undefined;
@@ -461,7 +499,7 @@ export async function runExtraction(
       };
       const inline = () => {
         try {
-          finish(extractFromHtml(html, maxLength, options.start));
+          finish(extractFromHtml(html, maxLength, pageOptions));
         } catch (error) {
           finish(failed(`Page could not be processed: ${error instanceof Error ? error.message : String(error)}`));
         }
@@ -469,7 +507,7 @@ export async function runExtraction(
 
       try {
         worker = new Worker(workerFile, {
-          workerData: { html, maxLength, start: options.start },
+          workerData: { html, maxLength, options: pageOptions },
           resourceLimits: { maxOldGenerationSizeMb: EXTRACTION.maxOldGenerationSizeMb },
         });
       } catch (error: any) {
@@ -535,30 +573,6 @@ const RAW_TEXT_ELEMENTS = new Set([
 
 /** Elements whose content is markup but not page text; they can nest. */
 const HIDDEN_CONTAINERS = new Set(['svg', 'template']);
-
-const isSpace = (c: string) => c === ' ' || c === '\t' || c === '\n' || c === '\r' || c === '\f';
-
-/**
- * Index of the '>' that ends the tag whose name ends just before `from`, or
- * -1. A '>' inside a quoted attribute value does not end the tag.
- */
-function findTagEnd(s: string, from: number): number {
-  let j = from;
-  while (j < s.length) {
-    const c = s[j];
-    if (c === '>') return j;
-    j++;
-    if (c !== '=') continue;
-    while (j < s.length && isSpace(s[j])) j++;
-    const quote = s[j];
-    if (quote === '"' || quote === "'") {
-      const close = s.indexOf(quote, j + 1);
-      if (close === -1) return -1;
-      j = close + 1;
-    }
-  }
-  return -1;
-}
 
 /**
  * Index of the '>' that completes the end tag of `name` at or after `from`,
@@ -759,7 +773,11 @@ export async function fetchPageContent(
     const extracted =
       kind === 'text'
         ? pieceOfText(text, maxLength, start)
-        : await runExtraction(cut ? trimCutHtml(text) : text, maxLength, { start });
+        : await runExtraction(cut ? trimCutHtml(text) : text, maxLength, {
+            start,
+            format: options.format,
+            url: response.request?.res?.responseUrl ?? url,
+          });
     if (extracted.error) {
       return { content: '', truncated: false, error: extracted.error };
     }

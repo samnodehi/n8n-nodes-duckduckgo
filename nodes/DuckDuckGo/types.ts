@@ -13,6 +13,8 @@ export enum TimePeriod {
   PastWeek = 'w',
   PastMonth = 'm',
   PastYear = 'y',
+  /** Web Search only: between two dates, see dateRange.ts */
+  CustomRange = 'custom',
 }
 
 /**

@@ -17,6 +17,11 @@ export interface RelatedTopic {
   url: string;
 }
 
+export interface InfoboxFact {
+  label: string;
+  value: string;
+}
+
 export interface InstantAnswerResult {
   heading: string;
   abstract: string;
@@ -31,6 +36,12 @@ export interface InstantAnswerResult {
   /** DuckDuckGo answer type: A=article, D=disambiguation, C=category, N=name, E=exclusive, ''=none. */
   type: string;
   relatedTopics: RelatedTopic[];
+  /** Facts from the box beside the answer, such as Founded or Headquarters; absent when there are none. */
+  infobox?: InfoboxFact[];
+  /** What kind of thing the answer is about, for example company; absent when DuckDuckGo does not say. */
+  entity?: string;
+  /** Address of the subject's own site; absent when DuckDuckGo does not give one. */
+  officialWebsite?: string;
   /** Present only when the request failed. */
   error?: string;
 }
@@ -68,6 +79,19 @@ function flattenRelatedTopics(raw: unknown): RelatedTopic[] {
     }
   }
   return out;
+}
+
+/**
+ * The readable facts of the infobox. It also holds identifiers for other sites
+ * (`twitter_profile`, `wikidata_id`) and structured values, under other data types.
+ * Without an infobox the API sends an empty text instead of an object.
+ */
+function infoboxFacts(raw: any): InfoboxFact[] {
+  if (!Array.isArray(raw?.content)) return [];
+  return raw.content
+    .filter((fact: any) => fact?.data_type === 'string' && typeof fact.label === 'string' && ['string', 'number'].includes(typeof fact.value))
+    .map((fact: any) => ({ label: fact.label.trim(), value: String(fact.value).trim() }))
+    .filter((fact: InfoboxFact) => fact.label !== '' && fact.value !== '');
 }
 
 /** Normalise a DuckDuckGo image path to an absolute URL. */
@@ -109,6 +133,7 @@ export async function getInstantAnswer(
     });
 
     const d: any = response.data || {};
+    const infobox = infoboxFacts(d.Infobox);
     return {
       heading: d.Heading || '',
       abstract: d.AbstractText || '',
@@ -122,6 +147,9 @@ export async function getInstantAnswer(
       image: absoluteImage(d.Image),
       type: d.Type || '',
       relatedTopics: flattenRelatedTopics(d.RelatedTopics),
+      ...(infobox.length > 0 ? { infobox } : {}),
+      ...(typeof d.Entity === 'string' && d.Entity ? { entity: d.Entity } : {}),
+      ...(typeof d.OfficialWebsite === 'string' && d.OfficialWebsite ? { officialWebsite: d.OfficialWebsite } : {}),
     };
   } catch (error: any) {
     let message: string;
