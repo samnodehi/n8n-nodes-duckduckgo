@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **18 more regions**, among them Turkey, Ukraine, China, Indonesia, Chile, Colombia, Peru, South Africa, the Philippines and Thailand. The Region list now holds every region of the menu on DuckDuckGo's HTML results page. Nothing was removed or renamed.
+
+### Fixed
+
+- **Web Search: the OR Terms operator failed on every use.** The editor stores comma-separated text and the code expected a list, so the search ended with `operators.or.filter is not a function` before any request, since the first release. A term of several words is now put in quotes.
+- **Search operators given as one text** (`"searchOperators": "site:arxiv.org filetype:pdf"`, as the README showed) sent a meaningless query. Such text is now added to the query as it is, and the README shows the fields the editor stores. Numbers and lists from an expression work too.
+- **Language Code refused most languages**, for example `fa`, `uk` and `cs`. Any two-letter code is accepted now.
+- **The descriptions of the search operators say which ones DuckDuckGo does not document** (OR Terms, In Body, Related, Cache, Define, All In Title, All In URL, All In Text, Location, Language Code). They stay available. Exclude Words shows how to leave out a whole site (`site:example.com`).
+- **README: how to use the node as an AI Agent tool.** The steps did not say that the query must be left to the model, and without that the tool has no input. A line about an environment variable that the n8n versions this node runs on no longer read was removed.
+
 ---
 
 ## [32.21.0] - 2026-12-22

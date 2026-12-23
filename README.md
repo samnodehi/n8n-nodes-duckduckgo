@@ -45,7 +45,7 @@ An n8n community node for DuckDuckGo search. Search the web, find images, discov
 ## 🤔 Why this node?
 
 - **No API key or paid search API required** — uses DuckDuckGo's public search endpoints directly
-- **Works as an n8n AI Agent tool** — attach it to any Agent node; no extra setup needed
+- **Works as an n8n AI Agent tool** — attach it to any Agent node and let the model fill the query ([setup](#-ai-agent-usage))
 - **Four search types in one node** — Web, Image, News, and Video from a single, consistent interface
 - **Clean JSON output designed for automation** — predictable field names, no noise, easy to wire into downstream nodes
 - **A short result set says why** — if the node returns fewer results than you asked for because something stopped it, it warns on the canvas with how many it asked for, how many it got and why, rather than handing back a quietly short list. **Web, News and Video fetch further pages** when you ask for more than the first page holds (in tests, 10–15 results a page for Web and 26–30 for News), following DuckDuckGo's own next-page pointer, dropping results DuckDuckGo repeats across pages, and stopping at five pages to spare your IP's rate limit
@@ -107,8 +107,8 @@ Searches DuckDuckGo and returns organic web results.
 | `safeSearch` | options | Strict | `Strict`, `Moderate`, or `Off` |
 | `region` | string | wt-wt | Locale code (e.g. `de-de`, `fr-fr`) |
 | `timeFilter` | string | (all time) | **Time Period** in the editor: asks DuckDuckGo to limit the results to pages from `d` (past day), `w` (past week), `m` (past month) or `y` (past year); empty is all time and sends no limit. Pages without a date can be left out too, so the list may be shorter. Unlike News Search, whose Time Period defaults to the past week, Web Search without the option is not limited. Any other value is an error, not an unfiltered search |
-| `useSearchOperators` | boolean | false | Enable advanced operator parsing |
-| `searchOperators` | string | — | Operator string appended to query |
+| `useSearchOperators` | boolean | false | Shows the Search Operators fields in the editor |
+| `searchOperators` | object | — | Operators added to the query, one field each (see [Search Operators](#-search-operators)). Text such as `site:arxiv.org filetype:pdf`, given by an expression, is added as it is |
 | `fetchPageContent` | boolean | false | Fetch each result's page and extract its main text (opt-in; see [Page Content Extraction](#-page-content-extraction)) |
 | `pageContentMaxResults` | number | 3 | How many top results to fetch content for (when enabled) |
 | `pageContentMaxLength` | number | 2000 | Truncate extracted text to N characters (0 = no limit) |
@@ -745,21 +745,27 @@ This node supports `usableAsTool: true`, making it available as a tool inside n8
 
 1. Create an **AI Agent** node in your workflow
 2. Add **DuckDuckGo Search** as a connected tool
-3. Configure the default operation and parameters
-4. The agent will invoke the tool autonomously when a search is needed
+3. Choose the operation
+4. **Let the model fill the query:** on the query field (for Extract Page Content, the URL field) click the button *Let the model define this parameter*, or enter this expression. Without it the tool has no input for the model, and every call fails with "Query is required" or searches for the same fixed text
+
+   ```
+   {{ $fromAI('query', 'What to search for', 'string') }}
+   ```
+
+5. The agent calls the tool when it needs a search
 
 **Notes for AI Agent use:**
 
 - Output fields are consistent and predictable, suitable for LLM processing
 - `isFallback: true` on news/video results signals lower-confidence data to downstream logic
 - Specific error messages (VQD missing, 403, parser failure) help agents self-diagnose
-- Some older n8n versions may require the environment variable `N8N_COMMUNITY_PACKAGES_ALLOW_TOOL_USAGE=true` to expose community nodes as agent tools
+- Other text and number fields can be left to the model in the same way, for example **Start Character** to read a long page in pieces
 
 ---
 
 ## 🔍 Search Operators
 
-Advanced query operators are supported for **Web Search** only. Enable `useSearchOperators` and the operator string is appended to the query before being sent to DuckDuckGo.
+Advanced query operators are supported for **Web Search** only. Turn on **Use Search Operators**, add the fields you need, and they are added to the query before it is sent to DuckDuckGo. You can also type operators in the query itself.
 
 | Operator | Example | Effect |
 |----------|---------|--------|
@@ -768,8 +774,12 @@ Advanced query operators are supported for **Web Search** only. Enable `useSearc
 | `intitle:` | `intitle:"machine learning"` | Match in page titles |
 | `inurl:` | `inurl:tutorial` | Match in page URLs |
 | `"exact phrase"` | `"transformer architecture"` | Exact phrase match |
-| `-exclude` | `python -snake` | Exclude a term |
-| `OR` | `cat OR dog` | Either term |
+| `-exclude` | `python -snake` | Exclude a term. **Exclude Words** takes several, separated by commas |
+| `-site:` | `python -site:pinterest.com` | Exclude a site; in **Exclude Words**, write `site:pinterest.com` |
+
+These are the operators [DuckDuckGo documents](https://duckduckgo.com/duckduckgo-help-pages/results/syntax/). It says itself that they do not always work fully, and that related results can appear when nothing matches, so check the results if your workflow depends on them.
+
+The node also offers **OR Terms** (`(cat OR dog)`), In Body, Related, Cache, Define, All In Title, All In URL, All In Text, Location and Language Code. DuckDuckGo does not document these, so they may have no effect. For a country use the **Region** option instead.
 
 **Example:**
 
@@ -779,7 +789,10 @@ Advanced query operators are supported for **Web Search** only. Enable `useSearc
   "query": "machine learning",
   "webSearchOptions": {
     "useSearchOperators": true,
-    "searchOperators": "site:arxiv.org filetype:pdf"
+    "searchOperators": {
+      "site": "arxiv.org",
+      "filetype": "pdf"
+    }
   }
 }
 ```
@@ -801,10 +814,12 @@ Pass a DuckDuckGo locale code as the `region` parameter. The node does not apply
 | Japan | `jp-jp` |
 | Brazil (Portuguese) | `br-pt` |
 | China | `cn-zh` |
+| Turkey | `tr-tr` |
+| Ukraine | `ua-uk` |
 | Russia | `ru-ru` |
 | Netherlands | `nl-nl` |
 
-Many locale codes are supported. Use `wt-wt` for no regional bias. Region codes follow the DuckDuckGo `kl` parameter format.
+The Region list in the editor holds every region of DuckDuckGo's own menu. Use `wt-wt` for no regional bias. Region codes follow the DuckDuckGo `kl` parameter format; a code that is not in the list can be given with an expression.
 
 ---
 

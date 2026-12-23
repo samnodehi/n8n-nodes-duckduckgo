@@ -60,7 +60,7 @@ import {
 } from './cache';
 
 
-import { buildSearchQuery, validateSearchOperators, OPERATOR_INFO, ISearchOperators } from './searchOperators';
+import { buildSearchQuery, normaliseSearchOperators, validateSearchOperators, OPERATOR_INFO } from './searchOperators';
 import { fallbackNewsSearch, fallbackVideoSearch, FallbackSearchResponse } from './fallbackSearch';
 import { validateVideoFilters } from './videoFilters';
 import { fetchPageContent, fetchPageContents } from './pageContent';
@@ -697,7 +697,7 @@ export class DuckDuckGo implements INodeType {
                 type: 'string',
                 default: '',
                 placeholder: 'term1, term2, term3',
-                description: 'Search for any of these terms (comma-separated). Example: python, javascript, typescript.',
+                description: 'Search for any of these terms (comma-separated). Not documented by DuckDuckGo, so it may have no effect. Example: python, javascript, typescript.',
               },
               {
                 displayName: 'Related',
@@ -1397,7 +1397,7 @@ export class DuckDuckGo implements INodeType {
             timeFilter?: string;
             returnRawResults?: boolean;
             useSearchOperators?: boolean;
-            searchOperators?: ISearchOperators;
+            searchOperators?: unknown;
             fetchPageContent?: boolean;
             pageContentMaxResults?: number;
             pageContentMaxLength?: number;
@@ -1407,11 +1407,12 @@ export class DuckDuckGo implements INodeType {
 
           // Enhanced query processing for better results
           let enhancedQuery = query;
-          const operators = options.searchOperators;
-          const hasOperatorValues = operators && Object.values(operators).some(v => v != null && String(v).trim() !== '');
+          const operators = normaliseSearchOperators(options.searchOperators);
+          // Values are used even with the switch off, as in every version so far
+          const hasOperatorValues = Object.keys(operators).length > 0;
 
-          if ((options.useSearchOperators || hasOperatorValues) && operators) {
-            const validationErrors = validateSearchOperators(operators);
+          if (hasOperatorValues) {
+            const validationErrors = typeof operators === 'string' ? [] : validateSearchOperators(operators);
             if (validationErrors.length === 0) {
               enhancedQuery = buildSearchQuery(query, operators);
             } else if (options.useSearchOperators) {

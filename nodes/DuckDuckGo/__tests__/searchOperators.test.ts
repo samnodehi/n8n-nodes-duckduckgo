@@ -1,5 +1,6 @@
 import {
   buildSearchQuery,
+  normaliseSearchOperators,
   parseSearchOperators,
   validateSearchOperators,
   ISearchOperators
@@ -71,6 +72,26 @@ describe('Search Operators', () => {
       expect(result).toBe('programming (python OR javascript OR typescript)');
     });
 
+    it.each([
+      ['comma-separated text, as the editor stores it', 'python, javascript, typescript', 'q (python OR javascript OR typescript)'],
+      ['text that already says OR', 'python OR javascript', 'q (python OR javascript)'],
+      ['one term', 'python', 'q (python)'],
+      ['terms of several words', 'machine learning, "deep learning"', 'q ("machine learning" OR "deep learning")'],
+      ['only separators', ' , ,', 'q'],
+      ['a list', ['a', ' ', 'b'], 'q (a OR b)'],
+    ])('should build OR terms from %s', (_name, or, expected) => {
+      expect(buildSearchQuery('q', { or })).toBe(expected);
+    });
+
+    it('should append operators that are already text', () => {
+      expect(buildSearchQuery('q ', ' site:arxiv.org filetype:pdf ')).toBe('q site:arxiv.org filetype:pdf');
+      expect(buildSearchQuery('q', '')).toBe('q');
+    });
+
+    it('should exclude a site through the exclude field', () => {
+      expect(buildSearchQuery('q', { exclude: 'site:a.com, site:b.com' })).toBe('q -site:a.com -site:b.com');
+    });
+
     it('should handle empty base query with operators', () => {
       const result = buildSearchQuery('', { site: 'stackoverflow.com', intitle: 'error' });
       expect(result).toBe('site:stackoverflow.com intitle:error');
@@ -88,6 +109,25 @@ describe('Search Operators', () => {
       };
       const result = buildSearchQuery('documentation', operators);
       expect(result).toBe('documentation site:github.com filetype:md intitle:readme inurl:docs -deprecated -old "getting started" (guide OR tutorial)');
+    });
+  });
+
+  describe('normaliseSearchOperators', () => {
+    it.each([undefined, null, {}, [], 5, { site: '  ', or: ', ', exclude: null }])('should give nothing for %p', (raw) => {
+      expect(normaliseSearchOperators(raw)).toEqual({});
+    });
+
+    it('should keep text as text', () => {
+      expect(normaliseSearchOperators(' site:a.com ')).toBe('site:a.com');
+      expect(normaliseSearchOperators('  ')).toBe('');
+    });
+
+    it('should turn numbers and lists into text', () => {
+      expect(normaliseSearchOperators({ exclude: ['a', 'b'], intitle: 2026, or: 'x, y' })).toEqual({
+        exclude: 'a, b',
+        intitle: '2026',
+        or: ['x', 'y'],
+      });
     });
   });
 
@@ -191,11 +231,11 @@ describe('Search Operators', () => {
 
     it('should validate invalid language', () => {
       const operators: ISearchOperators = {
-        language: 'xx'
+        language: 'english'
       };
       const errors = validateSearchOperators(operators);
       expect(errors).toHaveLength(1);
-      expect(errors[0]).toContain('Invalid language: xx');
+      expect(errors[0]).toContain('Invalid language: english');
     });
 
     it('should validate invalid prefer value', () => {
@@ -220,7 +260,7 @@ describe('Search Operators', () => {
       const operators: ISearchOperators = {
         filetype: 'invalid',
         region: 'xx',
-        language: 'yy',
+        language: 'y',
         ip: 'not-an-ip'
       };
       const errors = validateSearchOperators(operators);

@@ -66,7 +66,8 @@ export interface ISearchOperators {
   allinanchor?: string;
   exclude?: string;
   exact?: string;
-  or?: string[];
+  /** The editor stores comma-separated text; an expression can give a list. */
+  or?: string | string[];
 }
 
 /**
@@ -84,32 +85,32 @@ export const OPERATOR_INFO: Record<string, { description: string; example: strin
     placeholder: 'pdf, doc, xls, ppt, etc.',
   },
   intitle: {
-    description: 'Search for pages with specific words in the title',
+    description: 'Search for pages with specific words in the title. Put several words in double quotes',
     example: 'intitle:important',
     placeholder: 'words to find in title',
   },
   inurl: {
-    description: 'Search for pages with specific words in the URL',
+    description: 'Search for pages with specific words in the URL. Put several words in double quotes',
     example: 'inurl:api',
     placeholder: 'words to find in URL',
   },
   inbody: {
-    description: 'Search for pages with specific words in the body text',
+    description: 'Search for pages with specific words in the body text. Not documented by DuckDuckGo, so it may have no effect',
     example: 'inbody:content',
     placeholder: 'words to find in body',
   },
   cache: {
-    description: 'View the cached version of a webpage',
+    description: 'Ask for the cached version of a webpage. Not documented by DuckDuckGo, so it may have no effect',
     example: 'cache:example.com',
     placeholder: 'example.com',
   },
   define: {
-    description: 'Get definitions for a word or phrase',
+    description: 'Ask for definitions of a word or phrase. Not documented by DuckDuckGo, so it may have no effect; the Instant Answer operation is the better choice',
     example: 'define:quantum',
     placeholder: 'word to define',
   },
   related: {
-    description: 'Find websites related to a specific URL',
+    description: 'Ask for websites related to a specific URL. Not documented by DuckDuckGo, so it may have no effect',
     example: 'related:example.com',
     placeholder: 'example.com',
   },
@@ -124,7 +125,7 @@ export const OPERATOR_INFO: Record<string, { description: string; example: strin
     placeholder: 'pdf, doc, etc.',
   },
   location: {
-    description: 'Search for results from a specific location',
+    description: 'Search for results from a specific location. Not documented by DuckDuckGo, so it may have no effect; the Region option is the better choice',
     example: 'location:"New York"',
     placeholder: 'city or country',
   },
@@ -134,7 +135,7 @@ export const OPERATOR_INFO: Record<string, { description: string; example: strin
     placeholder: 'country code',
   },
   language: {
-    description: 'Search for results in a specific language',
+    description: 'Search for results in a specific language. Not documented by DuckDuckGo, so it may have no effect; the Region option is the better choice',
     example: 'language:en',
     placeholder: 'language code',
   },
@@ -159,17 +160,17 @@ export const OPERATOR_INFO: Record<string, { description: string; example: strin
     placeholder: 'newer or older',
   },
   allintitle: {
-    description: 'All words must appear in the title',
+    description: 'Ask that all words appear in the title. Not documented by DuckDuckGo, so it may have no effect',
     example: 'allintitle:important news',
     placeholder: 'all words for title',
   },
   allinurl: {
-    description: 'All words must appear in the URL',
+    description: 'Ask that all words appear in the URL. Not documented by DuckDuckGo, so it may have no effect',
     example: 'allinurl:api docs',
     placeholder: 'all words for URL',
   },
   allintext: {
-    description: 'All words must appear in the text',
+    description: 'Ask that all words appear in the text. Not documented by DuckDuckGo, so it may have no effect',
     example: 'allintext:complete guide',
     placeholder: 'all words for text',
   },
@@ -179,9 +180,9 @@ export const OPERATOR_INFO: Record<string, { description: string; example: strin
     placeholder: 'all words for anchors',
   },
   exclude: {
-    description: 'Exclude results containing specific words (use - prefix)',
-    example: '-unwanted',
-    placeholder: 'words to exclude',
+    description: 'Exclude results containing specific words, or a whole site with site:. Separate several with commas',
+    example: 'unwanted, site:example.com',
+    placeholder: 'unwanted, site:example.com',
   },
   exact: {
     description: 'Search for exact phrase (use quotes)',
@@ -196,12 +197,51 @@ export const OPERATOR_INFO: Record<string, { description: string; example: strin
 };
 
 /**
+ * Bring the Search Operators option to one shape. The editor gives an object
+ * of text fields; an expression, JSON or an AI tool can also give numbers,
+ * lists, or one string of operators as typed in a search box.
+ * @param raw The option as stored
+ * @returns Text to append as it is, or an operators object holding only text
+ */
+export function normaliseSearchOperators(raw: unknown): string | ISearchOperators {
+  if (typeof raw === 'string') return raw.trim();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+
+  const operators: Record<string, string | string[]> = {};
+  for (const [name, value] of Object.entries(raw)) {
+    if (value === null || value === undefined) continue;
+    if (name === 'or') {
+      const terms = orTerms(value);
+      if (terms.length > 0) operators.or = terms;
+      continue;
+    }
+    const text = (Array.isArray(value) ? value.join(', ') : String(value)).trim();
+    if (text) operators[name] = text;
+  }
+  return operators as ISearchOperators;
+}
+
+/** The alternatives of the OR field, from a list or from text such as "a, b" or "a OR b". */
+function orTerms(value: unknown): string[] {
+  const parts = Array.isArray(value) ? value.map(String) : String(value).split(/,|\sOR\s/);
+  return parts
+    .map((term) => term.trim())
+    .filter((term) => term !== '')
+    // Without quotes only the word next to OR would be an alternative
+    .map((term) => (/\s/.test(term) && !term.includes('"') ? `"${term}"` : term));
+}
+
+/**
  * Build search query with operators
  * @param baseQuery The base search query
- * @param operators The search operators to apply
+ * @param operators The search operators to apply, or operators already written as text
  * @returns The enhanced search query
  */
-export function buildSearchQuery(baseQuery: string, operators?: ISearchOperators): string {
+export function buildSearchQuery(baseQuery: string, operators?: ISearchOperators | string): string {
+  if (typeof operators === 'string') {
+    return [baseQuery.trim(), operators.trim()].filter(Boolean).join(' ');
+  }
+
   if (!operators || Object.keys(operators).length === 0) {
     return baseQuery;
   }
@@ -323,9 +363,8 @@ export function buildSearchQuery(baseQuery: string, operators?: ISearchOperators
     }
   }
 
-  if (operators.or && operators.or.length > 0) {
-    // Join OR terms
-    const orQuery = operators.or.filter(term => term.trim()).join(' OR ');
+  if (operators.or) {
+    const orQuery = orTerms(operators.or).join(' OR ');
     if (orQuery) {
       queryParts.push(`(${orQuery})`);
     }
@@ -524,9 +563,8 @@ export function validateSearchOperators(operators: ISearchOperators): string[] {
 
   // Validate language codes
   if (operators.language) {
-    const validLanguages = ['en', 'es', 'fr', 'de', 'it', 'pt', 'nl', 'ru', 'ja', 'zh', 'ko', 'ar', 'hi', 'tr', 'pl', 'sv', 'da', 'no', 'fi'];
-    if (!validLanguages.includes(operators.language.toLowerCase())) {
-      errors.push(`Invalid language: ${operators.language}. Valid languages: ${validLanguages.join(', ')}`);
+    if (!/^[a-z]{2}(-[a-z]{2,4})?$/i.test(operators.language)) {
+      errors.push(`Invalid language: ${operators.language}. Use a two-letter code such as en, de or tr`);
     }
   }
 
