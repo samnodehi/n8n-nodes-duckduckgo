@@ -231,15 +231,23 @@ export async function searchVideos(query: string, options: PagedSearchOptions = 
   };
 }
 
-/** duck-duck-scrape's news mapping (lib/search/news.js), field for field. */
+/**
+ * DuckDuckGo marks the words of the query with <b>. The marks go before entities
+ * are decoded, so that a tag the text itself shows (`&lt;b&gt;`) stays.
+ */
+function plainText(text: string): string {
+  return decode(String(text ?? '').replace(/<\/?b>/gi, ''));
+}
+
+/** duck-duck-scrape's news mapping (lib/search/news.js), field for field, without the <b> marks. */
 export function mapNewsResult(article: any): NewsResult {
   return {
     date: article.date,
-    excerpt: decode(article.excerpt),
+    excerpt: plainText(article.excerpt),
     image: article.image,
     relativeTime: article.relative_time,
     syndicate: article.syndicate,
-    title: decode(article.title),
+    title: plainText(article.title),
     url: article.url,
     isOld: !!article.is_old,
   };
@@ -253,8 +261,8 @@ export function mapVideoResult(video: any): VideoResult {
   const images = video.images ?? {};
   return {
     url: video.content,
-    title: decode(video.title),
-    description: decode(video.description),
+    title: plainText(video.title),
+    description: plainText(video.description),
     image: images.large || images.medium || images.small || images.motion,
     duration: video.duration,
     publishedOn: video.publisher,

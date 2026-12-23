@@ -45,13 +45,13 @@ describe('processors', () => {
       expect(out[0].pairedItem).toEqual({ item: 3 });
     });
 
-    it('decodes HTML entities in title and description', () => {
+    it('leaves decoded text alone', () => {
       const input = [
-        { title: 'Tom &amp; Jerry', url: 'https://x.com', description: 'a &lt;b&gt;', hostname: 'x.com' },
+        { title: 'Tom & Jerry', url: 'https://x.com', description: 'write &amp;lt; or <b>', hostname: 'x.com' },
       ];
       const out = processWebSearchResults(input as any, 0);
       expect(out[0].json.title).toBe('Tom & Jerry');
-      expect(out[0].json.description).toBe('a <b>');
+      expect(out[0].json.description).toBe('write &amp;lt; or <b>');
     });
 
     it('appends knowledge_graph, ai_overview, top_stories and related_searches blocks from rawResponse', () => {
@@ -118,7 +118,7 @@ describe('processors', () => {
     it('maps excerpt->description, formats the date, defaults isFallback false', () => {
       const input = [
         {
-          title: 'N &amp; M',
+          title: 'N & M',
           excerpt: 'body',
           url: 'https://n.com',
           image: 'https://n/i.jpg',
