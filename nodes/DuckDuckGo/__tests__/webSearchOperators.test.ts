@@ -46,14 +46,15 @@ beforeEach(() => {
 });
 
 it.each([
-  ['OR Terms as the editor stores them', { or: 'python, javascript' }, 'q (python OR javascript)'],
+  ['OR Terms as the editor stores them', { or: 'python, javascript' }, 'q python OR javascript'],
   ['one text with operators', 'site:arxiv.org filetype:pdf', 'q site:arxiv.org filetype:pdf'],
   ['a number from an expression', { exclude: 2024 }, 'q -2024'],
   ['a language that was refused before', { language: 'fa' }, 'q language:fa'],
   ['no values', { site: '' }, 'q'],
-  ['expressions that gave nothing', { site: false, exclude: NaN, or: ['python', null, undefined], intitle: null }, 'q (python)'],
+  ['expressions that gave nothing', { site: false, exclude: NaN, or: ['python', null, undefined], intitle: null }, 'q python'],
   ['a list for one field', { site: ['a.com', 'b.com'] }, 'q site:a.com,b.com'],
-  ['a comma inside a quoted OR term', { or: '"Hello, World", foo' }, 'q ("Hello, World" OR foo)'],
+  ['inch marks in OR Terms', { or: '5" pipe, 6" nail, valve' }, 'q 5" pipe OR 6" nail OR valve'],
+  ['a comma inside a quoted OR term', { or: '"Hello, World", foo' }, 'q "Hello, World" OR foo'],
 ])('sends the query for %s', async (_name, searchOperators, expected) => {
   const items = await run({ useSearchOperators: true, searchOperators });
 

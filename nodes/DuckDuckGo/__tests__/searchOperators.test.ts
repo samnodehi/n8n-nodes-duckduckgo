@@ -69,16 +69,16 @@ describe('Search Operators', () => {
 
     it('should handle OR operator correctly', () => {
       const result = buildSearchQuery('programming', { or: ['python', 'javascript', 'typescript'] });
-      expect(result).toBe('programming (python OR javascript OR typescript)');
+      expect(result).toBe('programming python OR javascript OR typescript');
     });
 
     it.each([
-      ['comma-separated text, as the editor stores it', 'python, javascript, typescript', 'q (python OR javascript OR typescript)'],
-      ['text that already says OR', 'python OR javascript', 'q (python OR javascript)'],
-      ['one term', 'python', 'q (python)'],
-      ['terms of several words', 'machine learning, "deep learning"', 'q ("machine learning" OR "deep learning")'],
+      ['comma-separated text, as the editor stores it', 'python, javascript, typescript', 'q python OR javascript OR typescript'],
+      ['text that already says OR', 'python OR javascript', 'q python OR javascript'],
+      ['one term', 'python', 'q python'],
+      ['terms of several words', 'machine learning, "deep learning"', 'q machine learning OR "deep learning"'],
       ['only separators', ' , ,', 'q'],
-      ['a list', ['a', ' ', 'b'], 'q (a OR b)'],
+      ['a list', ['a', ' ', 'b'], 'q a OR b'],
     ])('should build OR terms from %s', (_name, or, expected) => {
       expect(buildSearchQuery('q', { or })).toBe(expected);
     });
@@ -108,7 +108,7 @@ describe('Search Operators', () => {
         or: ['guide', 'tutorial']
       };
       const result = buildSearchQuery('documentation', operators);
-      expect(result).toBe('documentation site:github.com filetype:md intitle:readme inurl:docs -deprecated -old "getting started" (guide OR tutorial)');
+      expect(result).toBe('documentation site:github.com filetype:md intitle:readme inurl:docs -deprecated -old "getting started" guide OR tutorial');
     });
   });
 

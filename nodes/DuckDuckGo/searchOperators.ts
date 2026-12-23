@@ -221,19 +221,29 @@ export function normaliseSearchOperators(raw: unknown): string | ISearchOperator
   return operators as ISearchOperators;
 }
 
+/** A quote opens a phrase only at the start of a word: in `5" pipe, valve` it is an inch mark. */
+function splitOutsidePhrases(text: string): string[] {
+  const parts: string[] = [];
+  let from = 0;
+  for (const match of text.matchAll(/(?<![^\s,(:-])"[^"]*"|,|\sOR(?=\s)/g)) {
+    if (match[0].startsWith('"')) continue;
+    parts.push(text.slice(from, match.index));
+    from = match.index! + match[0].length;
+  }
+  return [...parts, text.slice(from)];
+}
+
 /** What an expression gives when it has no value to give, such as `{{ $json.on && $json.site }}`. */
 const isNothing = (value: unknown) => value === null || value === undefined || value === false || Number.isNaN(value);
 
-/** The alternatives of the OR field, from a list or from text such as "a, b" or "a OR b". A comma or OR inside quotes belongs to the term. */
+/** The alternatives of the OR field, from a list or from text such as "a, b" or "a OR b". A comma or OR inside a quoted phrase belongs to the phrase. */
 function orTerms(value: unknown): string[] {
   const parts = Array.isArray(value)
     ? value.filter((term) => !isNothing(term)).map(String)
-    : String(value).split(/(?:,|\sOR\s)(?=(?:[^"]*"[^"]*")*[^"]*$)/);
+    : splitOutsidePhrases(String(value));
   return parts
     .map((term) => term.trim())
-    .filter((term) => term !== '')
-    // Without quotes only the word next to OR would be an alternative
-    .map((term) => (/\s/.test(term) && !term.includes('"') ? `"${term}"` : term));
+    .filter((term) => term !== '');
 }
 
 /**
@@ -369,9 +379,10 @@ export function buildSearchQuery(baseQuery: string, operators?: ISearchOperators
   }
 
   if (operators.or) {
+    // No brackets: tried live on 2026-12-23, `x a OR b` finds a and b, `x (a OR b)` ignores both
     const orQuery = orTerms(operators.or).join(' OR ');
     if (orQuery) {
-      queryParts.push(`(${orQuery})`);
+      queryParts.push(orQuery);
     }
   }
 

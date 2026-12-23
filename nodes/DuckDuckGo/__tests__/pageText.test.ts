@@ -54,6 +54,13 @@ describe('encodings', () => {
       joined('<meta name="description" content="Fix charset=gbk errors"><meta data-charset="gbk"><meta charset="windows-1251"><p>', PRIVET, '</p>'),
       PRIVET_TEXT,
     ],
+    ['a <meta> without quotes, closed with a slash', 'text/html', joined('<meta charset=windows-1251/><p>', PRIVET, '</p>'), PRIVET_TEXT],
+    [
+      'the same with http-equiv',
+      'text/html',
+      joined('<meta http-equiv=content-type content=text/html;charset=windows-1251/><p>', PRIVET, '</p>'),
+      PRIVET_TEXT,
+    ],
     ['UTF-8 that declares another encoding', 'text/html', joined('<meta charset="gbk"><p>caf\u00e9</p>'), 'caf\u00e9'],
     ['ISO-2022-JP', 'text/html', joined('<meta charset="iso-2022-jp"><p>', hex('1b 24 42 46 7c 4b 5c 38 6c 1b 28 42'), '</p>'), NIHONGO_TEXT],
     ['utf-16 claimed in ASCII', 'text/html', joined('<meta charset="utf-16"><p>caf\u00e9</p>'), 'caf\u00e9'],

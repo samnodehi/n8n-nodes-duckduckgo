@@ -703,7 +703,7 @@ export class DuckDuckGo implements INodeType {
                 type: 'string',
                 default: '',
                 placeholder: 'term1, term2, term3',
-                description: 'Search for any of these terms (comma-separated). Not documented by DuckDuckGo, so it may have no effect. Example: python, javascript, typescript.',
+                description: 'Search for any of these terms (comma-separated). Not documented by DuckDuckGo, so it may stop working. Example: python, javascript, typescript.',
               },
               {
                 displayName: 'Related',

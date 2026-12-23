@@ -781,7 +781,7 @@ Advanced query operators are supported for **Web Search** only. Turn on **Use Se
 
 These are the operators [DuckDuckGo documents](https://duckduckgo.com/duckduckgo-help-pages/results/syntax/). It says itself that they do not always work fully, and that related results can appear when nothing matches, so check the results if your workflow depends on them.
 
-The node also offers **OR Terms** (`(cat OR dog)`), In Body, Related, Cache, Define, All In Title, All In URL, All In Text, Location and Language Code. DuckDuckGo does not document these, so they may have no effect. For a country use the **Region** option instead.
+The node also offers **OR Terms** (`cat OR dog`, which worked when we tried it), In Body, Related, Cache, Define, All In Title, All In URL, All In Text, Location and Language Code. DuckDuckGo does not document these, so they may have no effect or stop working. For a country use the **Region** option instead.
 
 **Example:**
 

@@ -42,7 +42,8 @@ function labelFromMeta(head: string): string | undefined {
     const label =
       attributes.get('charset') ??
       (attributes.get('http-equiv')?.toLowerCase() === 'content-type' ? attributes.get('content')?.match(CHARSET)?.[1] : undefined);
-    if (label) return label;
+    // <meta charset=gbk/>: without quotes the slash is taken for a part of the value
+    if (label) return label.replace(/\/+$/, '');
   }
   return undefined;
 }
