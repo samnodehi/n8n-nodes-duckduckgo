@@ -1,3 +1,35 @@
+# v32.22.0 — OR Terms works, a custom date range, page text as Markdown
+
+**Release Date:** 2026-12-23
+
+**Update if you use the OR Terms operator, which failed until now, or read pages that are not in UTF-8 or are plain text files.** The new options do nothing until you set them.
+
+---
+
+## What was fixed
+
+- **OR Terms in Web Search** ended in an error whenever it was filled in in the editor. It works now. The terms are sent as `fastify OR koa`: in a live test DuckDuckGo followed that form and ignored the same terms in brackets. DuckDuckGo does not document this operator, so it may stop working.
+- **Pages in older encodings**, such as Windows-1251 or Shift_JIS, came back with `�` in place of their letters and without an error. They are read correctly now.
+- **Text files** (plain text, Markdown, CSV, JSON, YAML, XML) were damaged or refused. They are returned as they are. A PDF is still refused.
+- **Text in angle brackets** was missing from result titles and descriptions: `impl Future<Output = T>` came back as `impl Future`.
+- **News and Video results from the fallback** had no description, and News and Video texts could contain `<b>` tags.
+- **Search operators given as one text** (`"site:arxiv.org filetype:pdf"`), as the README showed, sent a meaningless query. Language Code refused most languages.
+- **18 regions were missing** from the Region list, among them Turkey, Ukraine, China, Indonesia, Chile, Colombia, South Africa and Thailand.
+- **The README's AI Agent setup** left out that the query must be left to the model. Without that the tool has no input.
+
+## What is new
+
+- **A custom date range in Web Search.** Time Period has a new choice, Custom Range, with From Date and To Date (`timeFilter: "custom"`, `dateFrom`, `dateTo`). In a live test with March 2019, both the first and the second page held results of that month. News, Image and Video Search keep their fixed periods.
+- **Page text as Markdown.** Output Format (`pageContentFormat`) in Extract Page Content, and beside Fetch Page Content in Web and News Search, keeps headings, lists, tables, code blocks and links with full addresses. The default stays plain text. This adds one dependency, `turndown`.
+- **Page metadata for every page, not only for articles.** With Include Page Metadata on, documentation and product pages also give the title, author, dates and site name they declare. New fields: the date of the last change and the language.
+- **Instant Answer** returns the facts of the infobox (`infobox`), the kind of thing the answer is about (`entity`) and its own site (`officialWebsite`), each only when DuckDuckGo sends it.
+
+## What you might notice
+
+A workflow that has OR Terms filled in returns results where it returned an error. Where Include Page Metadata is on, more pages carry metadata and there are two more fields. An Instant Answer can have up to three more fields. Titles and descriptions can hold `<` and `>` where text used to be missing, so escape them if you put them into HTML yourself.
+
+---
+
 # v32.21.0 — More than ten web results, long pages in pieces, video filters
 
 **Release Date:** 2026-12-22
