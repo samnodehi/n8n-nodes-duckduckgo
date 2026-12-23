@@ -209,21 +209,26 @@ export function normaliseSearchOperators(raw: unknown): string | ISearchOperator
 
   const operators: Record<string, string | string[]> = {};
   for (const [name, value] of Object.entries(raw)) {
-    if (value === null || value === undefined) continue;
+    if (isNothing(value)) continue;
     if (name === 'or') {
       const terms = orTerms(value);
       if (terms.length > 0) operators.or = terms;
       continue;
     }
-    const text = (Array.isArray(value) ? value.join(', ') : String(value)).trim();
+    const text = (Array.isArray(value) ? value.filter((item) => !isNothing(item)).join(',') : String(value)).trim();
     if (text) operators[name] = text;
   }
   return operators as ISearchOperators;
 }
 
-/** The alternatives of the OR field, from a list or from text such as "a, b" or "a OR b". */
+/** What an expression gives when it has no value to give, such as `{{ $json.on && $json.site }}`. */
+const isNothing = (value: unknown) => value === null || value === undefined || value === false || Number.isNaN(value);
+
+/** The alternatives of the OR field, from a list or from text such as "a, b" or "a OR b". A comma or OR inside quotes belongs to the term. */
 function orTerms(value: unknown): string[] {
-  const parts = Array.isArray(value) ? value.map(String) : String(value).split(/,|\sOR\s/);
+  const parts = Array.isArray(value)
+    ? value.filter((term) => !isNothing(term)).map(String)
+    : String(value).split(/(?:,|\sOR\s)(?=(?:[^"]*"[^"]*")*[^"]*$)/);
   return parts
     .map((term) => term.trim())
     .filter((term) => term !== '')

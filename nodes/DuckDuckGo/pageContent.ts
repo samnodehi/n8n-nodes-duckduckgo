@@ -320,8 +320,11 @@ function contentKind(contentType: unknown): 'html' | 'text' | undefined {
   return TEXT_TYPE.test(type) ? 'text' : undefined;
 }
 
-/** Servers also send HTML pages as text/plain. */
-const looksLikeHtml = (text: string) => /^\s*(?:<!--[\s\S]*?-->\s*)*<(?:!doctype\s+html|html)\b/i.test(text.slice(0, 2000));
+/**
+ * Servers also send HTML pages as text/plain. A comment body stops at its own
+ * end: without that, a row of comments takes exponential time.
+ */
+const looksLikeHtml = (text: string) => /^\s*(?:<!--(?:(?!-->)[\s\S])*-->\s*)*<(?:!doctype\s+html|html)\b/i.test(text.slice(0, 2000));
 
 /** Main text and metadata from a page's HTML: the part that runs in the worker. */
 export interface ExtractedText {
@@ -746,7 +749,8 @@ export async function fetchPageContent(
     const { bytes, cut } = await readUpTo(body as AsyncIterable<Buffer | string>, maxBytes);
     clearTimeout(deadline);
 
-    const text = decodeBody(bytes, contentType, cut);
+    const isHtml = kind === 'html' || looksLikeHtml(bytes.toString('latin1', 0, 2000));
+    const text = decodeBody(bytes, contentType, { html: isHtml, cut });
     if (kind === 'text' && looksLikeHtml(text)) kind = 'html';
     if (kind === 'text' && text.includes('\0')) {
       return { content: '', truncated: false, error: `The file is not text, although its type is ${contentType}` };

@@ -48,6 +48,14 @@ describe('encodings', () => {
     ['a UTF-8 mark over the header', 'text/html; charset=gbk', joined(hex('ef bb bf'), '<p>caf\u00e9</p>'), 'caf\u00e9'],
     ['a UTF-16 mark', 'text/html', joined(hex('ff fe'), Buffer.from('<p>caf\u00e9</p>', 'utf16le')), 'caf\u00e9'],
     ['UTF-8 declared as iso-8859-1', 'text/html; charset=iso-8859-1', joined('<p>caf\u00e9</p>'), 'caf\u00e9'],
+    [
+      'a description that mentions a charset, before the real one',
+      'text/html',
+      joined('<meta name="description" content="Fix charset=gbk errors"><meta data-charset="gbk"><meta charset="windows-1251"><p>', PRIVET, '</p>'),
+      PRIVET_TEXT,
+    ],
+    ['UTF-8 that declares another encoding', 'text/html', joined('<meta charset="gbk"><p>caf\u00e9</p>'), 'caf\u00e9'],
+    ['ISO-2022-JP', 'text/html', joined('<meta charset="iso-2022-jp"><p>', hex('1b 24 42 46 7c 4b 5c 38 6c 1b 28 42'), '</p>'), NIHONGO_TEXT],
     ['utf-16 claimed in ASCII', 'text/html', joined('<meta charset="utf-16"><p>caf\u00e9</p>'), 'caf\u00e9'],
   ])('%s', async (_name, type, body, text) => {
     serve(type, body);
@@ -56,12 +64,12 @@ describe('encodings', () => {
 
   it('reads the quotes and dashes of windows-1252, also under the name iso-8859-1', () => {
     const bytes = hex('93 48 69 94 20 96 20 80 35 20 e9 81');
-    expect(decodeBody(bytes, 'text/html; charset=iso-8859-1')).toBe('\u201cHi\u201d \u2013 \u20ac5 \u00e9\x81');
-    expect(decodeBody(bytes, 'text/html; charset=windows-1252')).toBe('\u201cHi\u201d \u2013 \u20ac5 \u00e9\x81');
+    expect(decodeBody(bytes, 'text/html; charset=iso-8859-1', { html: true })).toBe('\u201cHi\u201d \u2013 \u20ac5 \u00e9\x81');
+    expect(decodeBody(bytes, 'text/html; charset=windows-1252', { html: true })).toBe('\u201cHi\u201d \u2013 \u20ac5 \u00e9\x81');
   });
 
   it('reads the encoding an XML file names', () => {
-    expect(decodeBody(joined('<?xml version="1.0" encoding="windows-1251"?><t>', PRIVET, '</t>'), 'application/xml')).toContain(PRIVET_TEXT);
+    expect(decodeBody(joined('<?xml version="1.0" encoding="windows-1251"?><t>', PRIVET, '</t>'), 'application/xml', { html: false })).toContain(PRIVET_TEXT);
   });
 
   it('reads a character split between two chunks', async () => {
@@ -100,6 +108,25 @@ describe('text files', () => {
     serve(type, MARKDOWN);
     const result = await fetchPageContent('https://example.com/file');
     expect(result).toMatchObject({ content: '', error: `Unsupported content type: ${type}` });
+  });
+
+  it('does not take a <meta> the text mentions for its encoding', async () => {
+    const text = 'Use `<meta charset="gbk">` for caf\u00e9 ' + PRIVET_TEXT;
+    serve('text/markdown', text);
+    expect((await fetchPageContent('https://example.com/README.md')).content).toBe(text);
+  });
+
+  it('reads the encoding of an HTML page that is sent as text/plain', async () => {
+    serve('text/plain', joined('<html><head><meta charset="gbk"></head><body><p>', ZHONGWEN, '</p></body></html>'));
+    expect((await fetchPageContent('https://example.com/')).content).toBe(ZHONGWEN_TEXT);
+  });
+
+  it('is not slowed down by a row of comments', async () => {
+    const text = '<!---->'.repeat(280) + 'x';
+    serve('text/plain', text);
+    const began = Date.now();
+    expect((await fetchPageContent('https://example.com/')).content).toBe(text.slice(0, 2000));
+    expect(Date.now() - began).toBeLessThan(2000);
   });
 
   it('reads an HTML page that is sent as text/plain as a page', async () => {

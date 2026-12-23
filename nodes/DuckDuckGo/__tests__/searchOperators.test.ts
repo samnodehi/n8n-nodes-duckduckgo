@@ -124,7 +124,7 @@ describe('Search Operators', () => {
 
     it('should turn numbers and lists into text', () => {
       expect(normaliseSearchOperators({ exclude: ['a', 'b'], intitle: 2026, or: 'x, y' })).toEqual({
-        exclude: 'a, b',
+        exclude: 'a,b',
         intitle: '2026',
         or: ['x', 'y'],
       });

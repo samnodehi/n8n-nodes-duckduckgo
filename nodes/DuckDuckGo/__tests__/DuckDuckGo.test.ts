@@ -1473,6 +1473,25 @@ describe('DuckDuckGo Node', () => {
         expect(result[0][0].json).toHaveProperty('error');
       });
 
+      it.each([
+        ['the zoning law', 'https://b.com/'],
+        ['the who', 'https://a.com/'],
+      ])('does not take a function word of "%s" for a match, unless there is no other word', async (query, kept) => {
+        setupNodeParameters('searchNews', query);
+        (newsVideoSearch.searchNews as jest.Mock).mockRejectedValue(new Error('A server error occurred!'));
+        (fallbackSearch.fallbackNewsSearch as jest.Mock).mockResolvedValue({
+          success: true,
+          results: [
+            { title: 'Markets rally', body: 'Stocks rise on the back of the data', href: 'https://a.com/' },
+            { title: 'City council', body: 'Changes to zoning rules', href: 'https://b.com/' },
+          ],
+        });
+
+        const result = await duckDuckGoNode.execute.call(mockExecuteFunction);
+
+        expect(result[0].map((item: any) => item.json.url)).toEqual([kept]);
+      });
+
       it('drops generic BBC result and keeps relevant n8n result when mixed', async () => {
         setupNodeParameters('searchNews', 'n8n');
         (newsVideoSearch.searchNews as jest.Mock).mockRejectedValue(new Error('A server error occurred!'));

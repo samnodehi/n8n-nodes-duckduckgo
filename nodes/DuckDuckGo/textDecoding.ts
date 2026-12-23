@@ -30,13 +30,29 @@ function encodingFromBom(bytes: Buffer): string | undefined {
   return undefined;
 }
 
+const CHARSET = /charset\s*=\s*["']?\s*([^\s"';,]+)/i;
+
+/** The label in the first <meta> that declares an encoding. One that only mentions "charset=" in a description does not. */
+function labelFromMeta(head: string): string | undefined {
+  for (const [, tag] of head.matchAll(/<meta\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/gi)) {
+    const attributes = new Map<string, string>();
+    for (const [, name, value] of tag.matchAll(/([^\s=/"'>]+)\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+)/g)) {
+      attributes.set(name.toLowerCase(), value.replace(/^["']|["']$/g, '').trim());
+    }
+    const label =
+      attributes.get('charset') ??
+      (attributes.get('http-equiv')?.toLowerCase() === 'content-type' ? attributes.get('content')?.match(CHARSET)?.[1] : undefined);
+    if (label) return label;
+  }
+  return undefined;
+}
+
 /** The encoding an HTML or XML document names in its first lines. */
-function encodingFromDocument(bytes: Buffer): string | undefined {
+function encodingFromDocument(bytes: Buffer, html: boolean): string | undefined {
   const head = bytes.toString('latin1', 0, DECLARATION_BYTES).replace(/<!--[\s\S]*?-->/g, '');
-  const label =
-    head.match(/^\s*<\?xml\b[^>]*\bencoding\s*=\s*["']([^"']+)/i)?.[1] ??
-    head.match(/<meta\b[^>]*?\bcharset\s*=\s*["']?\s*([^\s"'/>;]+)/i)?.[1];
-  const encoding = encodingFor(label);
+  const encoding = encodingFor(
+    head.match(/^\s*<\?xml\b[^>]*\bencoding\s*=\s*["']([^"']+)/i)?.[1] ?? (html ? labelFromMeta(head) : undefined),
+  );
   // The declaration was readable as ASCII, so it cannot be UTF-16
   return encoding?.startsWith('utf-16') ? 'utf-8' : encoding;
 }
@@ -66,17 +82,21 @@ function decodeAs(encoding: string, bytes: Buffer, cut: boolean): string {
  * Decode a page in the order browsers use: byte order mark, Content-Type
  * header, declaration in the document, and UTF-8 when none of them says.
  *
- * One difference: `iso-8859-1` and `windows-1252` are also what a server sends
- * without knowing the file, so a body that is valid UTF-8 is read as UTF-8.
+ * One difference: a body that is valid UTF-8 is read as UTF-8 when the document
+ * itself names another encoding, or when the name is `iso-8859-1` or
+ * `windows-1252`, which servers also send without knowing the file. Text in
+ * those encodings is practically never valid UTF-8 by chance; ISO-2022-JP is,
+ * always, because it is written in ASCII bytes.
  *
- * @param cut True when the bytes end at the size limit and not at the end of the page.
+ * @param options.html The body is an HTML page, so a <meta> in it counts. In a text file it is only text.
+ * @param options.cut The bytes end at the size limit and not at the end of the page.
  */
-export function decodeBody(bytes: Buffer, contentType: unknown, cut = false): string {
-  const headerLabel = String(contentType ?? '').match(/charset\s*=\s*["']?\s*([^\s"';,]+)/i)?.[1];
-  const bom = encodingFromBom(bytes);
-  const encoding = bom ?? encodingFor(headerLabel) ?? encodingFromDocument(bytes) ?? 'utf-8';
+export function decodeBody(bytes: Buffer, contentType: unknown, options: { html: boolean; cut?: boolean }): string {
+  const cut = options.cut ?? false;
+  const certain = encodingFromBom(bytes) ?? encodingFor(String(contentType ?? '').match(CHARSET)?.[1]);
+  const encoding = certain ?? encodingFromDocument(bytes, options.html) ?? 'utf-8';
 
-  if (encoding === 'windows-1252') {
+  if (encoding === 'windows-1252' || (!certain && encoding !== 'iso-2022-jp')) {
     const text = strictUtf8(bytes, cut);
     if (text !== undefined) return text;
   }

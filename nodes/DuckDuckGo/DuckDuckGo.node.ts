@@ -124,6 +124,12 @@ function enhanceSearchQuery(query: string, searchType: string = 'web'): string {
   return enhancedQuery;
 }
 
+/** English words that say nothing about a topic, for the relevance check of fallback news. */
+const FUNCTION_WORDS = new Set((
+  'the and for with from that this these those what when where which who whom how why are was were been has have had ' +
+  'not but you your they their our his her its about into over under after before between can could will would should may than then there'
+).split(' '));
+
 /**
  * Opt-in enrichment: fetch the top-N result pages and attach their extracted
  * main text as `pageContent` (with `pageContentTruncated` / `pageContentError`
@@ -2182,13 +2188,17 @@ export class DuckDuckGo implements INodeType {
                 //   - keep tokens with length >= 3
                 //   - explicitly also keep 'ai' (2-char but a known meaningful term)
                 //   - all other 2-char tokens are excluded to avoid noise
+                //   - leave out function words, which nearly every description
+                //     contains, unless the query has no other words ('The Who')
                 const EXPLICIT_SHORT_TOKENS = new Set(['ai']);
 
                 const tokenize = (value: string): string[] =>
                   (value.toLowerCase().match(/[a-z0-9]+/g) || []);
 
-                const queryTokens = tokenize(newsQuery)
+                const queryWords = tokenize(newsQuery)
                   .filter(t => t !== 'news' && (t.length >= 3 || EXPLICIT_SHORT_TOKENS.has(t)));
+                const contentWords = queryWords.filter(t => !FUNCTION_WORDS.has(t));
+                const queryTokens = contentWords.length > 0 ? contentWords : queryWords;
 
                 const relevantResults = queryTokens.length === 0
                   ? fallbackResult.results
