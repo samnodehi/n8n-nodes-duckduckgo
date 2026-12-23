@@ -109,12 +109,14 @@ Searches DuckDuckGo and returns organic web results.
 | `timeFilter` | string | (all time) | **Time Period** in the editor: asks DuckDuckGo to limit the results to pages from `d` (past day), `w` (past week), `m` (past month), `y` (past year), or `custom` (between `dateFrom` and `dateTo`); empty is all time and sends no limit. Pages without a date can be left out too, so the list may be shorter. Unlike News Search, whose Time Period defaults to the past week, Web Search without the option is not limited. Any other value is an error, not an unfiltered search |
 | `dateFrom` | string | — | **From Date**, first day of the range when `timeFilter` is `custom`, for example `2026-01-31`. Required then; ignored otherwise. Of a date with a time only the day counts, as it is written |
 | `dateTo` | string | (today, UTC) | **To Date**, last day of the range when `timeFilter` is `custom`. A date that does not exist, or a From Date after the To Date, is an error |
-| `useSearchOperators` | boolean | false | Shows the Search Operators fields in the editor |
+| `useSearchOperators` | boolean | false | Shows the Search Operators fields in the editor. Fields that are already filled in are used even when it is off. An invalid value, such as an unsupported File Type, is an error when it is on; when it is off, the search is sent without any of the operators |
 | `searchOperators` | object | — | Operators added to the query, one field each (see [Search Operators](#-search-operators)). Text such as `site:arxiv.org filetype:pdf`, given by an expression, is added as it is |
 | `fetchPageContent` | boolean | false | Fetch each result's page and extract its main text (opt-in; see [Page Content Extraction](#-page-content-extraction)) |
 | `pageContentMaxResults` | number | 3 | How many top results to fetch content for (when enabled) |
 | `pageContentMaxLength` | number | 2000 | Truncate extracted text to N characters (0 = no limit) |
 | `pageContentTimeout` | number | 8000 | Time allowed for each page's whole download, in ms |
+| `pageContentFormat` | string | text | **Output Format** of `pageContent`: `text` or `markdown` (see [Markdown output](#markdown-output)) |
+| `includePageMetadata` | boolean | false | Also return what each fetched page says about itself, such as `pageTitle`, `pageModified` and `pageLanguage` (see [Page Content Extraction](#-page-content-extraction)) |
 
 **Example:**
 
@@ -222,6 +224,8 @@ Searches DuckDuckGo news results.
 | `pageContentMaxResults` | number | 3 | How many top results to fetch content for (when enabled) |
 | `pageContentMaxLength` | number | 2000 | Truncate extracted text to N characters (0 = no limit) |
 | `pageContentTimeout` | number | 8000 | Time allowed for each page's whole download, in ms |
+| `pageContentFormat` | string | text | **Output Format** of `pageContent`: `text` or `markdown` (see [Markdown output](#markdown-output)) |
+| `includePageMetadata` | boolean | false | Also return what each fetched page says about itself, such as `pageTitle`, `pageModified` and `pageLanguage` (see [Page Content Extraction](#-page-content-extraction)) |
 
 **Example:**
 
