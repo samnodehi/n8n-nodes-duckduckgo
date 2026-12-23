@@ -22,6 +22,7 @@ import {
   pauseBeforeNextPage,
   WEB_PAGE_SIZE,
 } from './directSearch';
+import { buildDateRange } from './dateRange';
 import { validateImageFilters, hasImageFilters, ImageFilters } from './imageFilters';
 import { takeStoredVqd, storeVqd } from './vqdStore';
 import { applyRankingRules, rulesFromOptions, rankingRulesProperty } from './resultRanking';
@@ -546,7 +547,36 @@ export class DuckDuckGo implements INodeType {
                 value: TimePeriod.PastYear,
                 description: 'Last 365 days',
               },
+              {
+                name: 'Custom Range',
+                value: TimePeriod.CustomRange,
+                description: 'Between From Date and To Date',
+              },
             ],
+          },
+          {
+            displayName: 'From Date',
+            name: 'dateFrom',
+            type: 'dateTime',
+            default: '',
+            description: 'First day of the range. Only the day counts, not the time. An expression can give text such as 2026-01-31.',
+            displayOptions: {
+              show: {
+                timeFilter: [TimePeriod.CustomRange],
+              },
+            },
+          },
+          {
+            displayName: 'To Date',
+            name: 'dateTo',
+            type: 'dateTime',
+            default: '',
+            description: 'Last day of the range, or empty for today (UTC). Only the day counts, not the time.',
+            displayOptions: {
+              show: {
+                timeFilter: [TimePeriod.CustomRange],
+              },
+            },
           },
           {
             displayName: 'Return Raw Results',
@@ -1401,6 +1431,8 @@ export class DuckDuckGo implements INodeType {
             region?: string;
             safeSearch?: number;
             timeFilter?: string;
+            dateFrom?: unknown;
+            dateTo?: unknown;
             returnRawResults?: boolean;
             useSearchOperators?: boolean;
             searchOperators?: unknown;
@@ -1447,11 +1479,17 @@ export class DuckDuckGo implements INodeType {
 
           // The option is a list, but an expression or a tool input can give any text: an unknown period is an error, not an unfiltered search
           // that looks filtered.
-          const timeFilter = options.timeFilter == null ? '' : String(options.timeFilter);
-          if (timeFilter !== '' && !['d', 'w', 'm', 'y'].includes(timeFilter)) {
+          let timeFilter = options.timeFilter == null ? '' : String(options.timeFilter);
+          if (timeFilter === TimePeriod.CustomRange) {
+            try {
+              timeFilter = buildDateRange(options.dateFrom, options.dateTo);
+            } catch (error) {
+              throw new NodeOperationError(this.getNode(), error as Error, { itemIndex });
+            }
+          } else if (timeFilter !== '' && !['d', 'w', 'm', 'y'].includes(timeFilter)) {
             throw new NodeOperationError(
               this.getNode(),
-              `Invalid Time Period "${timeFilter.slice(0, 40)}": use d (past day), w (past week), m (past month), y (past year) or leave it empty for all time`,
+              `Invalid Time Period "${timeFilter.slice(0, 40)}": use d (past day), w (past week), m (past month), y (past year), custom (with From Date and To Date) or leave it empty for all time`,
               { itemIndex },
             );
           }

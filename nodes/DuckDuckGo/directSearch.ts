@@ -12,6 +12,7 @@ import { getCooldownReason } from './challengeCooldown';
 import { extractVqd } from './vqdExtraction';
 import { DuckDuckGoError, DuckDuckGoErrorType } from './errors';
 import { buildImageFilterParam, ImageFilters } from './imageFilters';
+import { DATE_RANGE } from './dateRange';
 import { DirectSearchResult, parseWebResults } from './resultHtml';
 
 /**
@@ -91,7 +92,7 @@ export async function directWebSearch(node: INode, query: string, options: {
   locale?: string;
   safeSearch?: string;
   maxResults?: number;
-  /** Past day, week, month or year as DuckDuckGo's `df` takes it (d, w, m, y); anything else sends no filter. */
+  /** What DuckDuckGo's `df` takes: d, w, m, y (past day, week, month, year) or a range such as 2019-03-01..2019-03-31. Anything else sends no filter. */
   time?: string;
   /** The `nextPage` of an earlier call for the same query and options; absent for the first page. */
   nextPage?: WebNextPage;
@@ -112,7 +113,7 @@ export async function directWebSearch(node: INode, query: string, options: {
         kl: options.locale || 'us-en',
         kp: options.safeSearch === 'strict' ? '1' : options.safeSearch === 'moderate' ? '-1' : '-2',
         // Only a real period is sent: no `df` at all is what every search did before this option existed.
-        ...(options.time && ['d', 'w', 'm', 'y'].includes(options.time) ? { df: options.time } : {}),
+        ...(options.time && (['d', 'w', 'm', 'y'].includes(options.time) || DATE_RANGE.test(options.time)) ? { df: options.time } : {}),
       }), {
       headers: {
         'User-Agent': BROWSER_USER_AGENT,

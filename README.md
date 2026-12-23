@@ -106,7 +106,9 @@ Searches DuckDuckGo and returns organic web results.
 | `maxResults` | number | 10 | How many results to ask for (1–100). An upper bound, not a promise — DuckDuckGo may simply have fewer. Up to 10 is one request. Above 10, further result pages are requested if the first holds too few, at most five in all, with a pause of one to two seconds before each; a page has held 10–15 results, so five pages are not expected to reach 100, and the node warns when it stops there |
 | `safeSearch` | options | Strict | `Strict`, `Moderate`, or `Off` |
 | `region` | string | wt-wt | Locale code (e.g. `de-de`, `fr-fr`) |
-| `timeFilter` | string | (all time) | **Time Period** in the editor: asks DuckDuckGo to limit the results to pages from `d` (past day), `w` (past week), `m` (past month) or `y` (past year); empty is all time and sends no limit. Pages without a date can be left out too, so the list may be shorter. Unlike News Search, whose Time Period defaults to the past week, Web Search without the option is not limited. Any other value is an error, not an unfiltered search |
+| `timeFilter` | string | (all time) | **Time Period** in the editor: asks DuckDuckGo to limit the results to pages from `d` (past day), `w` (past week), `m` (past month) `y` (past year), or `custom` (between `dateFrom` and `dateTo`); empty is all time and sends no limit. Pages without a date can be left out too, so the list may be shorter. Unlike News Search, whose Time Period defaults to the past week, Web Search without the option is not limited. Any other value is an error, not an unfiltered search |
+| `dateFrom` | string | — | **From Date**, first day of the range when `timeFilter` is `custom`, for example `2026-01-31`. Required then; ignored otherwise. Of a date with a time only the day counts, as it is written |
+| `dateTo` | string | (today, UTC) | **To Date**, last day of the range when `timeFilter` is `custom`. A date that does not exist, or a From Date after the To Date, is an error |
 | `useSearchOperators` | boolean | false | Shows the Search Operators fields in the editor |
 | `searchOperators` | object | — | Operators added to the query, one field each (see [Search Operators](#-search-operators)). Text such as `site:arxiv.org filetype:pdf`, given by an expression, is added as it is |
 | `fetchPageContent` | boolean | false | Fetch each result's page and extract its main text (opt-in; see [Page Content Extraction](#-page-content-extraction)) |
@@ -449,7 +451,7 @@ This uses DuckDuckGo's suggestion endpoint, which needs no VQD token and returns
 
 | Operation | Extra parameters |
 |-----------|-----------------|
-| Web Search | `useSearchOperators`, `searchOperators`, `timeFilter` (`d`, `w`, `m`, `y`), `fetchPageContent` (+ `pageContentMaxResults`, `pageContentMaxLength`, `pageContentTimeout`) |
+| Web Search | `useSearchOperators`, `searchOperators`, `timeFilter` (`d`, `w`, `m`, `y`, or `custom` with `dateFrom` and `dateTo`), `fetchPageContent` (+ `pageContentMaxResults`, `pageContentMaxLength`, `pageContentTimeout`) |
 | News Search | `timePeriod` (`d`, `w`, `m`, `y`), `fetchPageContent` (+ `pageContentMaxResults`, `pageContentMaxLength`, `pageContentTimeout`) |
 | Image Search | `timeFilter` (`Day`, `Week`, `Month`, `Year`), `sizeFilter`, `colorFilter`, `typeFilter`, `layoutFilter`, `licenseFilter` (values in [Image Search](#image-search)) |
 | Video Search | `timeFilter` (`d`, `w`, `m`), `durationFilter` (`short`, `medium`, `long`) |

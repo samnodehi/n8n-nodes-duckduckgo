@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Web Search: a custom date range.** Time Period has a new choice, Custom Range, with From Date and To Date (`timeFilter: "custom"`, `dateFrom`, `dateTo`). An empty To Date is today. A date that does not exist, or a From Date after the To Date, is an error and not a search without the limit. News, Image and Video Search keep their fixed periods.
 - **18 more regions**, among them Turkey, Ukraine, China, Indonesia, Chile, Colombia, Peru, South Africa, the Philippines and Thailand. The Region list now holds every region of the menu on DuckDuckGo's HTML results page. Nothing was removed or renamed.
 
 ### Fixed
