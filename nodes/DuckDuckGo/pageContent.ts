@@ -20,6 +20,7 @@ import { Worker } from 'worker_threads';
 import { Readability } from '@mozilla/readability';
 import { parseHTML } from 'linkedom';
 import { BROWSER_USER_AGENT } from './constants';
+import { findTagEnd, isSpace } from './htmlScan';
 import { htmlToMarkdown } from './markdown';
 import { headOf, PageMeta, readPageMeta } from './pageMeta';
 import { decodeBody } from './textDecoding';
@@ -572,30 +573,6 @@ const RAW_TEXT_ELEMENTS = new Set([
 
 /** Elements whose content is markup but not page text; they can nest. */
 const HIDDEN_CONTAINERS = new Set(['svg', 'template']);
-
-const isSpace = (c: string) => c === ' ' || c === '\t' || c === '\n' || c === '\r' || c === '\f';
-
-/**
- * Index of the '>' that ends the tag whose name ends just before `from`, or
- * -1. A '>' inside a quoted attribute value does not end the tag.
- */
-function findTagEnd(s: string, from: number): number {
-  let j = from;
-  while (j < s.length) {
-    const c = s[j];
-    if (c === '>') return j;
-    j++;
-    if (c !== '=') continue;
-    while (j < s.length && isSpace(s[j])) j++;
-    const quote = s[j];
-    if (quote === '"' || quote === "'") {
-      const close = s.indexOf(quote, j + 1);
-      if (close === -1) return -1;
-      j = close + 1;
-    }
-  }
-  return -1;
-}
 
 /**
  * Index of the '>' that completes the end tag of `name` at or after `from`,

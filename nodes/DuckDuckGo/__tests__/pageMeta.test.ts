@@ -69,7 +69,16 @@ describe('readPageMeta', () => {
     ).toEqual({ title: 'The <body> tag', siteName: 'S' });
   });
 
-  it.each(['<script ', '<script type="application/ld+json">', '<!--', '<title>', '<base ', '<html '])('stays fast on a row of %s', (tag) => {
+  it('is not misled by tags inside attributes', () => {
+    const description = '<meta name="description" content="The <body> element, unlike </head> or a <div>">';
+    expect(readPageMeta(`<head>${description}<title>T</title><meta name="author" content="A"></head><body><p>x</p></body>`)).toEqual({
+      title: 'T',
+      author: 'A',
+      excerpt: 'The <body> element, unlike </head> or a <div>',
+    });
+  });
+
+  it.each(['<meta content="', '<a b=" ', '<script ', '<script type="application/ld+json">', '<!--', '<title>', '<base ', '<html '])('stays fast on a row of %s', (tag) => {
     const began = Date.now();
     readPageMeta(tag.repeat(40000));
     expect(Date.now() - began).toBeLessThan(3000);

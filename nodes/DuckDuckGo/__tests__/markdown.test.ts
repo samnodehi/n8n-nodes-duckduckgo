@@ -31,7 +31,7 @@ describe('htmlToMarkdown', () => {
     [
       'cells over several rows and columns',
       '<table><thead><tr><th>A</th><th colspan="2">B</th></tr></thead><tbody><tr><td rowspan="2">x</td><td>1</td><td>2</td></tr><tr><td>3</td></tr></tbody></table>',
-      '| A | B |  |\n| --- | --- | --- |\n| x | 1 | 2 |\n| x | 3 |  |',
+      '| A | B |  |\n| --- | --- | --- |\n| x | 1 | 2 |\n| x | 3 |',
     ],
     [
       'a layout table around a data table',
@@ -133,6 +133,17 @@ describe('Markdown of a page', () => {
     expect(content).toBe(extractFromHtml(ARTICLE, 0).content);
     conversion.mockRestore();
   });
+
+  it('stays fast and small on code and tables built to be slow or huge', () => {
+    const began = Date.now();
+    const code = htmlToMarkdown(`<pre>${'<div>abcdefghij</div>'.repeat(20000)}</pre>`);
+    expect(code.split('\n')).toHaveLength(20002);
+    const wide = `<table><tr>${'<td>a</td>'.repeat(2000)}</tr>${'<tr><td>b</td><td>c</td></tr>'.repeat(1000)}</table>`;
+    expect(htmlToMarkdown(wide).length).toBeLessThan(100_000);
+    const tall = `<table><tr>${`<td rowspan="1000">${'x'.repeat(500)}</td>`.repeat(50)}</tr>${'<tr><td>b</td></tr>'.repeat(1000)}</table>`;
+    expect(htmlToMarkdown(tall).length).toBeLessThan(300_000);
+    expect(Date.now() - began).toBeLessThan(8000);
+  }, 20000);
 
   it('refuses a format it does not know', () => {
     expect([undefined, null, '', 'text'].map(toPageFormat)).toEqual(['text', 'text', 'text', 'text']);

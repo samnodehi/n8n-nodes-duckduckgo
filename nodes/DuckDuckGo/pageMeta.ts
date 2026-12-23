@@ -5,6 +5,7 @@
  */
 
 import { parseHTML } from 'linkedom';
+import { findTagEnd } from './htmlScan';
 
 export interface PageMeta {
   /** Article title. */
@@ -55,8 +56,12 @@ export function headOf(html: string): string {
         from = text === '<!--' ? end + close.length : Math.max(end, lower.indexOf('>', end) + 1);
       }
       tags.lastIndex = end + close.length;
-    } else if (implied === undefined && !HEAD_ELEMENTS.has(name.replace('/', ''))) {
-      implied = head + page.slice(from, match.index);
+    } else {
+      if (implied === undefined && !HEAD_ELEMENTS.has(name.replace('/', ''))) implied = head + page.slice(from, match.index);
+      // Past the attributes: a description can hold the text "<body>"
+      const end = findTagEnd(lower, match.index + text.length);
+      if (end === -1) return implied ?? head + page.slice(from, match.index);
+      tags.lastIndex = end;
     }
   }
   return implied ?? head + page.slice(from);
@@ -106,7 +111,7 @@ function agreed(values: unknown[]): string | undefined {
 /** Never throws; fields the page does not declare are absent. */
 export function readPageMeta(html: string): PageMeta {
   try {
-    const head = headOf(html).replace(/<!doctype\b[^<>]*>|<\/?(?:html|head)\b[^<>]*>/gi, '');
+    const head = headOf(html).replace(/^\s*(?:<!doctype\b[^<>]*>\s*)?(?:<html\b[^<>]*>\s*)?(?:<head\b[^<>]*>)?/i, '');
     const { document } = parseHTML(`<!doctype html><html><head>${head}</head><body></body></html>`) as any;
 
     const declared = new Map<string, string>();

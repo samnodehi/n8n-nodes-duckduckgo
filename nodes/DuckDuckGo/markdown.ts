@@ -33,14 +33,19 @@ const LINE_ELEMENTS = new Set(['DIV', 'P', 'LI', 'TR']);
 function codeText(node: Element): string {
   if (node.nodeName === 'BR') return '\n';
   if (node.childNodes.length === 0) return node.textContent ?? '';
-  let text = '';
+  // Pieces and not one growing string: looking at its end each time makes long code quadratic
+  const pieces: string[] = [];
+  const add = (piece: string) => {
+    if (piece !== '') pieces.push(piece);
+  };
+  const endsLine = () => pieces.length > 0 && pieces[pieces.length - 1].endsWith('\n');
   for (const child of Array.from(node.childNodes)) {
     const isLine = LINE_ELEMENTS.has(child.nodeName);
-    if (isLine && text !== '' && !text.endsWith('\n')) text += '\n';
-    text += codeText(child);
-    if (isLine && !text.endsWith('\n')) text += '\n';
+    if (isLine && pieces.length > 0 && !endsLine()) add('\n');
+    add(codeText(child));
+    if (isLine && !endsLine()) add('\n');
   }
-  return text;
+  return pieces.join('');
 }
 
 function codeBlock(pre: Element): string {
@@ -62,18 +67,22 @@ const CELL_TEXT = '\ue004';
 const MARKS = /[\ue001-\ue004]/g;
 
 const MAX_COLUMN_SPAN = 30;
+/** Characters that cells over several rows may add to a table; without a limit a small page could fill the memory. */
+const MAX_REPEATED_TEXT = 200_000;
 
 /** Rows of cell texts, with the cells that reach over several rows or columns put in every place they cover. */
 function readRows(content: string): { cells: string[]; header: boolean }[] {
   const reaching: Array<{ text: string; rows: number } | undefined> = [];
+  let repeated = 0;
   return content
     .split(/(?=[\ue001\ue002])/)
     .filter((row) => row.startsWith(ROW) || row.startsWith(HEADER_ROW))
     .map((row) => {
       const cells: string[] = [];
       const fromAbove = () => {
-        for (let above = reaching[cells.length]; above && above.rows > 0; above = reaching[cells.length]) {
+        for (let above = reaching[cells.length]; above && above.rows > 0 && repeated < MAX_REPEATED_TEXT; above = reaching[cells.length]) {
           above.rows--;
+          repeated += above.text.length + 3;
           cells.push(above.text);
         }
       };
@@ -99,7 +108,7 @@ function table(content: string, node: Element): string {
   const caption = content.slice(0, Math.max(0, content.search(/[\ue001\ue002]/))).trim();
   const before = caption ? `\n\n${caption}` : '';
   const rows = readRows(content);
-  const width = Math.max(0, ...rows.map((row) => row.cells.length));
+  const width = rows.reduce((most, row) => Math.max(most, row.cells.length), 0);
 
   // One column, or cells with tables and code blocks in them: made for layout, so only what is in the cells counts
   if (width < 2 || node.querySelector('table, pre')) {
@@ -107,8 +116,10 @@ function table(content: string, node: Element): string {
     return `${before}\n\n${cells.replace(/\n{3,}/g, '\n\n').trim()}\n\n`;
   }
 
-  const line = (cells: string[]) => `| ${Array.from({ length: width }, (_, i) => cells[i] ?? '').join(' | ')} |`;
-  const header = rows[0].header ? rows.shift()!.cells : [];
+  const line = (cells: string[]) => `| ${cells.join(' | ')} |`;
+  // Only the first line has to have every column; a shorter row is valid
+  const first = rows[0].header ? rows.shift()!.cells : [];
+  const header = Array.from({ length: width }, (_, i) => first[i] ?? '');
   return `${before}\n\n${[line(header), line(Array(width).fill('---')), ...rows.map((row) => line(row.cells))].join('\n')}\n\n`;
 }
 
