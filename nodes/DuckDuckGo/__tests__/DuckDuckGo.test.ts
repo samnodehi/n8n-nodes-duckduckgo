@@ -661,12 +661,12 @@ describe('DuckDuckGo Node', () => {
         }
       });
 
-      it('has All Time as its default, and the periods that DuckDuckGo knows', () => {
+      it('has All Time as its default, the periods that DuckDuckGo knows and the custom range', () => {
         const web: any = duckDuckGoNode.description.properties.find((p: any) => p.name === 'webSearchOptions');
         const option = web.options.find((o: any) => o.name === 'timeFilter');
         expect(option.displayName).toBe('Time Period');
         expect(option.default).toBe('');
-        expect(option.options.map((o: any) => o.value)).toEqual(['', 'd', 'w', 'm', 'y']);
+        expect(option.options.map((o: any) => o.value)).toEqual(['', 'd', 'w', 'm', 'y', 'custom']);
       });
 
       it('leaves a stale timePeriod of an older workflow ignored, as before', async () => {

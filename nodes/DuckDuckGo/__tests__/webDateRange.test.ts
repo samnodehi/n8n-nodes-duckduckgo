@@ -20,7 +20,7 @@ const page = (from: number, next?: number) => `<html><body><div id="links">${Arr
   next ? `<form action="/html/" method="post"><input type="hidden" name="s" value="${next}"><input type="hidden" name="nextParams" value=""><input name="vqd" value="4-1"></form>` : ''
 }</body></html>`;
 
-async function run(webSearchOptions: Record<string, unknown>, continueOnFail = false) {
+async function run(webSearchOptions: Record<string, unknown>) {
   const parameters: Record<string, unknown> = {
     operation: 'search', query: 'q', webSearchOptions, cacheSettings: { enableCache: true, cacheTTL: 300 },
   };
@@ -28,7 +28,7 @@ async function run(webSearchOptions: Record<string, unknown>, continueOnFail = f
     getInputData: () => [{ json: {} }],
     getNodeParameter: (name: string, _i: number, fallback?: unknown) => (name in parameters ? parameters[name] : fallback),
     getNode: () => TEST_NODE,
-    continueOnFail: () => continueOnFail,
+    continueOnFail: () => false,
     addExecutionHints: jest.fn(),
     logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
     helpers: {},
@@ -65,8 +65,10 @@ it('keeps the ranges apart in the cache', async () => {
 });
 
 it('sends no request for a range it cannot use', async () => {
-  await expect(run({ timeFilter: 'custom' })).rejects.toThrow('From Date is empty');
-  expect(await run({ ...MARCH, dateTo: '2019-02-01' }, true)).toEqual([
+  expect(await run({ timeFilter: 'custom' })).toEqual([
+    expect.objectContaining({ error: expect.stringContaining('From Date is empty') }),
+  ]);
+  expect(await run({ ...MARCH, dateTo: '2019-02-01' })).toEqual([
     expect.objectContaining({ error: expect.stringContaining('From Date 2019-03-01 is after To Date 2019-02-01') }),
   ]);
   expect(mockedAxios.post).not.toHaveBeenCalled();

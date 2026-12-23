@@ -21,6 +21,7 @@ import { Readability } from '@mozilla/readability';
 import { parseHTML } from 'linkedom';
 import { BROWSER_USER_AGENT } from './constants';
 import { htmlToMarkdown } from './markdown';
+import { PageMeta, readPageMeta } from './pageMeta';
 import { decodeBody } from './textDecoding';
 import { createGuardedLookup, getUrlBlockReason, isBlockedHost } from './urlGuard';
 
@@ -74,25 +75,12 @@ export function toPageFormat(value: unknown): PageFormat {
   throw new Error(`Invalid Output Format "${String(value).slice(0, 40)}": use text or markdown`);
 }
 
-export interface PageMeta {
-  /** Article title. */
-  title?: string;
-  /** Author / byline. */
-  author?: string;
-  /** Short excerpt or description. */
-  excerpt?: string;
-  /** Published time as reported by the page. */
-  published?: string;
-  /** Site name. */
-  siteName?: string;
-}
-
 export interface PageContentResult {
   /** Extracted (and possibly truncated) main text. Empty string on failure. */
   content: string;
   /** True when the text was cut to fit maxLength, or only the first maxBytes of the page were read. */
   truncated: boolean;
-  /** Article metadata, present only when Readability identified an article. */
+  /** What the page declares about itself, completed by Readability for an article. */
   meta?: PageMeta;
   /** Characters in the whole extracted text, of which `content` is all or a piece. */
   length?: number;
@@ -417,9 +405,12 @@ export function extractFromHtml(html: string, maxLength: number, options: PageOp
   const rawText = readable
     ? readable.text
     : (extractWithDomHeuristic(html, markdown) ?? extractMainText(html, markdown));
+  // Readability's values come first, so the fields it finds are the same as before
+  const meta: PageMeta = { ...readPageMeta(html), ...readable?.meta };
+  const withMeta = Object.keys(meta).length > 0 ? { meta } : {};
   if (markdown) {
     // Line breaks and indentation are part of Markdown, so its pieces are cut as those of a text file
-    return { ...pieceOfText(rawText, maxLength, start), ...(readable && Object.keys(readable.meta).length > 0 ? { meta: readable.meta } : {}) };
+    return { ...pieceOfText(rawText, maxLength, start), ...withMeta };
   }
   const from = startPoint(rawText, start);
   const rest = rawText.slice(from);
@@ -429,10 +420,8 @@ export function extractFromHtml(html: string, maxLength: number, options: PageOp
     truncated,
     length: rawText.length,
     ...(truncated ? { nextStart: from + cutPoint(rest, maxLength) } : {}),
+    ...withMeta,
   };
-  if (readable && Object.keys(readable.meta).length > 0) {
-    result.meta = readable.meta;
-  }
   return result;
 }
 

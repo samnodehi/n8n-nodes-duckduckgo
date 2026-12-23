@@ -1,0 +1,71 @@
+import { extractFromHtml } from '../pageContent';
+import { readPageMeta } from '../pageMeta';
+
+const ld = (data: unknown) => `<script type="application/ld+json">${typeof data === 'string' ? data : JSON.stringify(data)}</script>`;
+
+describe('readPageMeta', () => {
+  it('reads what the head declares', () => {
+    expect(
+      readPageMeta(`<!DOCTYPE html>
+        <html class="x" lang="en-GB"><head>
+        <title>Docs &amp; more | Site</title>
+        <meta property="og:title" content="Docs &amp; more">
+        <meta name="description" content="How  it
+          works">
+        <meta name="author" content="A. Writer">
+        <meta property="article:published_time" content="2025-01-02T03:04:05Z">
+        <meta property="article:modified_time" content="2025-02-03">
+        <meta property="og:site_name" content="Site">
+        </head><body><p>x</p></body></html>`),
+    ).toEqual({
+      title: 'Docs & more',
+      author: 'A. Writer',
+      excerpt: 'How it works',
+      published: '2025-01-02T03:04:05Z',
+      modified: '2025-02-03',
+      siteName: 'Site',
+      language: 'en-GB',
+    });
+  });
+
+  it('uses <title>, decoded once', () => {
+    expect(readPageMeta('<html><head><title> A &amp; B &amp;lt; \n C </title></head><body></body></html>')).toEqual({ title: 'A & B &lt; C' });
+  });
+
+  it('reads dates and author from JSON-LD, also in a graph', () => {
+    const page = { '@type': 'WebPage', datePublished: '2025-01-01', dateModified: '2025-03-01' };
+    const article = { '@type': 'Article', datePublished: '2025-01-01', author: [{ name: 'A. Writer' }] };
+    const expected = { published: '2025-01-01', modified: '2025-03-01', author: 'A. Writer' };
+    expect(readPageMeta(`<html><head></head><body>${ld({ '@graph': [page, article] })}</body></html>`)).toEqual(expected);
+    expect(readPageMeta(`<html><head>${ld('{broken')}${ld([page, article])}</head><body></body></html>`)).toEqual(expected);
+  });
+
+  it('does not give the date of one item of a list to the page', () => {
+    const items = [{ datePublished: '2025-01-01', author: 'One' }, { datePublished: '2025-01-02', author: 'Two' }];
+    expect(readPageMeta(`<html><head>${ld(items)}</head></html>`)).toEqual({});
+    expect(readPageMeta(`<html><head>${ld({ '@type': 'ItemList', itemListElement: items })}</head></html>`)).toEqual({});
+  });
+
+  it('leaves out an author that is only an address', () => {
+    expect(readPageMeta('<head><meta property="article:author" content="https://facebook.com/someone"></head>')).toEqual({});
+  });
+
+  it.each(['', '<p>no head</p>', '<html><head><meta><meta name=""></head>', ld(null), ld('[1, "x", null]')])('finds nothing in %j', (html) => {
+    expect(readPageMeta(html)).toEqual({});
+  });
+});
+
+describe('metadata of a page', () => {
+  it('is given for a page that is not an article', () => {
+    const { content, meta } = extractFromHtml('<html lang="de"><head><title>Status</title></head><body><p>All good</p></body></html>', 0);
+    expect(content).toBe('All good');
+    expect(meta).toEqual({ title: 'Status', language: 'de' });
+  });
+
+  it('keeps what Readability finds for an article and adds what it does not give', () => {
+    const text = 'A paragraph that is long enough for the page to be taken for an article, with several words in it. '.repeat(4);
+    const html = `<html lang="en"><head><title>T</title><meta property="article:modified_time" content="2025-02-03"></head>
+      <body><article><h1>T</h1><p class="byline">By A. Writer</p><p>${text}</p><p>${text}</p></article></body></html>`;
+    expect(extractFromHtml(html, 0).meta).toMatchObject({ title: 'T', author: 'By A. Writer', modified: '2025-02-03', language: 'en' });
+  });
+});

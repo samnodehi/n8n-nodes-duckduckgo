@@ -43,6 +43,39 @@ describe('instantAnswer', () => {
     expect(r.image).toBe('https://duckduckgo.com/i/abc.png');
   });
 
+  it('returns the readable facts of the infobox, the entity and the official site', async () => {
+    mockedAxios.get = jest.fn().mockResolvedValue({
+      data: {
+        Entity: 'company',
+        OfficialWebsite: 'https://example.com/',
+        Infobox: {
+          content: [
+            { data_type: 'string', label: 'Founded', value: ' 2008 ', wiki_order: 0 },
+            { data_type: 'string', label: 'Employees', value: 200 },
+            { data_type: 'string', label: 'Empty', value: '' },
+            { data_type: 'twitter_profile', label: 'Twitter profile', value: 'example' },
+            { data_type: 'instance', label: 'Instance of', value: { id: 'Q1' } },
+            null,
+          ],
+          meta: [{ data_type: 'string', label: 'article_title', value: 'Example' }],
+        },
+      },
+    });
+    expect(await getInstantAnswer('q')).toMatchObject({
+      entity: 'company',
+      officialWebsite: 'https://example.com/',
+      infobox: [{ label: 'Founded', value: '2008' }, { label: 'Employees', value: '200' }],
+    });
+  });
+
+  it('leaves the three fields out when DuckDuckGo sends none, or an empty text instead', async () => {
+    for (const data of [{}, { Infobox: '', Entity: '', OfficialWebsite: '' }, { Infobox: { content: [] }, Entity: null }]) {
+      mockedAxios.get = jest.fn().mockResolvedValue({ data });
+      const answer = await getInstantAnswer('q');
+      for (const field of ['infobox', 'entity', 'officialWebsite']) expect(answer).not.toHaveProperty(field);
+    }
+  });
+
   it('keeps already-absolute image URLs unchanged', async () => {
     mockedAxios.get = jest.fn().mockResolvedValue({ data: { Image: 'https://x.com/y.png', RelatedTopics: [] } });
     const r = await getInstantAnswer('q');

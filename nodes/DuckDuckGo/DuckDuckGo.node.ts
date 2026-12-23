@@ -195,6 +195,8 @@ async function enrichWithPageContent(
       if (pc.meta.published) r.json.pagePublished = pc.meta.published;
       if (pc.meta.excerpt) r.json.pageExcerpt = pc.meta.excerpt;
       if (pc.meta.siteName) r.json.pageSiteName = pc.meta.siteName;
+      if (pc.meta.modified) r.json.pageModified = pc.meta.modified;
+      if (pc.meta.language) r.json.pageLanguage = pc.meta.language;
     }
   });
 
@@ -362,7 +364,7 @@ export class DuckDuckGo implements INodeType {
             name: 'includePageMetadata',
             type: 'boolean',
             default: false,
-            description: 'Whether to also return page metadata (title, author, published, excerpt, siteName) when the page is an article',
+            description: 'Whether to also return what the page says about itself: title, author, published, modified, excerpt, siteName and language, each only if the page has it',
           },
           {
             displayName: 'Start Character',
@@ -699,7 +701,7 @@ export class DuckDuckGo implements INodeType {
             name: 'includePageMetadata',
             type: 'boolean',
             default: false,
-            description: 'Whether to also add page metadata (pageTitle, pageAuthor, pagePublished, pageExcerpt, pageSiteName) when the page is an article',
+            description: 'Whether to also add what the page says about itself: pageTitle, pageAuthor, pagePublished, pageModified, pageExcerpt, pageSiteName and pageLanguage, each only if the page has it',
             displayOptions: {
               show: {
                 fetchPageContent: [true],
@@ -1265,7 +1267,7 @@ export class DuckDuckGo implements INodeType {
             name: 'includePageMetadata',
             type: 'boolean',
             default: false,
-            description: 'Whether to also add page metadata (pageTitle, pageAuthor, pagePublished, pageExcerpt, pageSiteName) when the page is an article',
+            description: 'Whether to also add what the page says about itself: pageTitle, pageAuthor, pagePublished, pageModified, pageExcerpt, pageSiteName and pageLanguage, each only if the page has it',
             displayOptions: {
               show: {
                 fetchPageContent: [true],
@@ -2773,6 +2775,8 @@ export class DuckDuckGo implements INodeType {
             if (pc.meta.published) json.published = pc.meta.published;
             if (pc.meta.excerpt) json.excerpt = pc.meta.excerpt;
             if (pc.meta.siteName) json.siteName = pc.meta.siteName;
+            if (pc.meta.modified) json.modified = pc.meta.modified;
+            if (pc.meta.language) json.language = pc.meta.language;
           }
 
           results = [{ json, pairedItem: { item: itemIndex } }];
@@ -2803,8 +2807,11 @@ export class DuckDuckGo implements INodeType {
             image: ia.image,
             type: ia.type,
             relatedTopics: ia.relatedTopics,
+            ...(ia.entity ? { entity: ia.entity } : {}),
+            ...(ia.officialWebsite ? { officialWebsite: ia.officialWebsite } : {}),
+            ...(ia.infobox ? { infobox: ia.infobox } : {}),
             sourceType: 'instantAnswer',
-          };
+          } as IDataObject;
           if (ia.error) {
             json.error = ia.error;
           }

@@ -326,7 +326,7 @@ Fetches **any URL** (not a search) and extracts its main readable text — usefu
 | `url` | string | required | The page URL to fetch and extract |
 | `pageContentMaxLength` | number | 2000 | Truncate extracted text to N characters (0 = no limit) |
 | `pageContentTimeout` | number | 8000 | Time allowed for the whole download, in ms |
-| `includePageMetadata` | boolean | false | Also return title/author/published/excerpt/siteName when the page is an article |
+| `includePageMetadata` | boolean | false | Also return what the page says about itself: `title`, `author`, `published`, `modified`, `excerpt`, `siteName` and `language`, each only if the page has it. Dates are given as the page writes them |
 | `pageContentFormat` | string | text | **Output Format**: `text` for the words only, or `markdown` to keep headings, lists, tables, code blocks and links (made absolute; pictures are left out). See [Markdown output](#markdown-output) |
 | `pageContentStart` | number | 0 | **Start Character** in the editor: where in the extracted text to begin, to read a long page in pieces |
 
@@ -375,9 +375,15 @@ Returns DuckDuckGo's **Instant Answer** for a query — a direct answer, a Wikip
     { "text": "…", "url": "https://duckduckgo.com/…" }
   ],
   "type": "A",
+  "entity": "company",
+  "infobox": [
+    { "label": "Founded", "value": "September 25, 2008" }
+  ],
   "sourceType": "instantAnswer"
 }
 ```
+
+`infobox` holds the facts from the box beside the answer, `entity` the kind of thing it is about, and `officialWebsite` the subject's own site. Each is present only when DuckDuckGo sends it; identifiers for other sites (Twitter, IMDb and so on) are left out of `infobox`.
 
 > **Note:** Instant Answers exist only for some queries (entities, definitions, calculations). For general queries the fields may be empty — use Web Search instead.
 
@@ -488,7 +494,7 @@ Cache is in-memory only and is not shared across n8n worker processes or restart
 | `pageContent` | string | Extracted main text of the result page (only when **Fetch Page Content** is enabled; empty for results beyond the fetched top-N) |
 | `pageContentTruncated` | boolean | Present and `true` when `pageContent` was cut to `pageContentMaxLength`, or the page was longer than 2 MB and only its first 2 MB were read |
 | `pageContentError` | string | Present only when the page could not be fetched/parsed (e.g. `HTTP 403`, `Timed out after 8000ms`, `Page took too long to process (over 10 s)`, `Unsupported content encoding: compress`) |
-| `pageTitle` / `pageAuthor` / `pagePublished` / `pageExcerpt` / `pageSiteName` | string | Page metadata — present only when **Include Page Metadata** is enabled and the page is an article |
+| `pageTitle` / `pageAuthor` / `pagePublished` / `pageModified` / `pageExcerpt` / `pageSiteName` / `pageLanguage` | string | Page metadata — present only when **Include Page Metadata** is enabled and the page declares the value |
 
 ### Image Search
 
@@ -522,7 +528,7 @@ When an Image Search with filters finds nothing, the single output item also has
 | `pageContent` | string | Extracted main text of the article page (only when **Fetch Page Content** is enabled; empty for results beyond the fetched top-N) |
 | `pageContentTruncated` | boolean | Present and `true` when `pageContent` was cut to `pageContentMaxLength`, or the page was longer than 2 MB and only its first 2 MB were read |
 | `pageContentError` | string | Present only when the page could not be fetched/parsed |
-| `pageTitle` / `pageAuthor` / `pagePublished` / `pageExcerpt` / `pageSiteName` | string | Page metadata — present only when **Include Page Metadata** is enabled and the page is an article |
+| `pageTitle` / `pageAuthor` / `pagePublished` / `pageModified` / `pageExcerpt` / `pageSiteName` / `pageLanguage` | string | Page metadata — present only when **Include Page Metadata** is enabled and the page declares the value |
 
 ### Video Search
 
@@ -947,7 +953,7 @@ To get **more text**, enable **Fetch Page Content** (available on **Web Search**
 | `pageContentMaxLength` | `2000` | Truncate each `pageContent` to N characters (`0` = no limit) |
 | `pageContentTimeout` | `8000` | Time allowed for each page's whole download - connecting, redirects and body - in milliseconds |
 | `pageContentFormat` | `text` | `text`, or `markdown` to keep headings, lists, tables, code and links (see [Markdown output](#markdown-output)) |
-| `includePageMetadata` | `false` | Also add `pageTitle` / `pageAuthor` / `pagePublished` / `pageExcerpt` / `pageSiteName` (when the page is an article) |
+| `includePageMetadata` | `false` | Also add what the page says about itself: `pageTitle`, `pageAuthor`, `pagePublished`, `pageModified`, `pageExcerpt`, `pageSiteName`, `pageLanguage` (each only if the page has it) |
 
 **How it works:** extraction is three-tiered — (1) [Mozilla Readability](https://github.com/mozilla/readability) over a lightweight [linkedom](https://github.com/WebReflection/linkedom) DOM pulls the main article text and drops nav/boilerplate; (2) when Readability finds no article, a DOM heuristic removes boilerplate and high link-density blocks (menus not wrapped in `<nav>`); (3) if DOM parsing fails, a dependency-free regex heuristic is the last resort. The result feeds clean text to downstream nodes or AI agents.
 
