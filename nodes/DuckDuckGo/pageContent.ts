@@ -16,11 +16,11 @@ import axios from 'axios';
 import * as http from 'http';
 import * as https from 'https';
 import * as path from 'path';
-import { StringDecoder } from 'string_decoder';
 import { Worker } from 'worker_threads';
 import { Readability } from '@mozilla/readability';
 import { parseHTML } from 'linkedom';
 import { BROWSER_USER_AGENT } from './constants';
+import { decodeBody } from './textDecoding';
 import { createGuardedLookup, getUrlBlockReason, isBlockedHost } from './urlGuard';
 
 /**
@@ -309,11 +309,19 @@ function formatBytes(bytes: number): string {
   return mb >= 1 ? `${Number(mb.toFixed(1))} MB` : `${Math.round(bytes / 1024)} KB`;
 }
 
-function isHtmlContentType(contentType: unknown): boolean {
-  if (typeof contentType !== 'string' || contentType === '') return true; // unknown → attempt anyway
-  const ct = contentType.toLowerCase();
-  return ct.includes('text/html') || ct.includes('application/xhtml') || ct.includes('text/plain');
+/** Formats that are text as they are: Markdown, CSV, JSON, YAML, XML, feeds and so on. */
+const TEXT_TYPE = /^(?:text\/.+|application\/(?:.+\+)?(?:json|xml|yaml)|application\/(?:x-)?(?:yaml|toml|ndjson|markdown))$/;
+
+/** How to read a response of this type; undefined when it is neither a page nor text. */
+function contentKind(contentType: unknown): 'html' | 'text' | undefined {
+  if (typeof contentType !== 'string' || contentType === '') return 'html'; // unknown → attempt anyway
+  const type = contentType.split(';')[0].trim().toLowerCase();
+  if (type.includes('text/html') || type.includes('application/xhtml')) return 'html';
+  return TEXT_TYPE.test(type) ? 'text' : undefined;
 }
+
+/** Servers also send HTML pages as text/plain. */
+const looksLikeHtml = (text: string) => /^\s*(?:<!--[\s\S]*?-->\s*)*<(?:!doctype\s+html|html)\b/i.test(text.slice(0, 2000));
 
 /** Main text and metadata from a page's HTML: the part that runs in the worker. */
 export interface ExtractedText {
@@ -327,6 +335,31 @@ export interface ExtractedText {
   error?: string;
 }
 
+/** Where a piece that should begin at `start` really begins: never between the halves of a surrogate pair. */
+function startPoint(text: string, start: number): number {
+  const from = Math.min(start, text.length);
+  const first = text.charCodeAt(from);
+  return from > 0 && first >= 0xdc00 && first <= 0xdfff ? from - 1 : from;
+}
+
+/**
+ * A piece of a text file. Unlike page text it is not trimmed, because spaces
+ * and line breaks carry meaning in Markdown, YAML or code: the pieces without
+ * their closing ellipsis put together are the file.
+ */
+export function pieceOfText(text: string, maxLength: number, start = 0): ExtractedText {
+  const from = startPoint(text, start);
+  const rest = text.slice(from);
+  const end = cutPoint(rest, maxLength);
+  const truncated = end < rest.length;
+  return {
+    content: truncated ? `${rest.slice(0, end)}…` : rest,
+    truncated,
+    length: text.length,
+    ...(truncated ? { nextStart: from + end } : {}),
+  };
+}
+
 /**
  * Three-tier extraction: Readability (with metadata) for clean article text;
  * a linkedom DOM heuristic (drops menus by link density) when Readability
@@ -337,10 +370,7 @@ export function extractFromHtml(html: string, maxLength: number, start = 0): Ext
   const rawText = readable
     ? readable.text
     : (extractWithDomHeuristic(html) ?? extractMainText(html));
-  let from = Math.min(start, rawText.length);
-  // A start inside a surrogate pair moves back to take the whole pair
-  const first = rawText.charCodeAt(from);
-  if (from > 0 && first >= 0xdc00 && first <= 0xdfff) from--;
+  const from = startPoint(rawText, start);
   const rest = rawText.slice(from);
   const { text, truncated } = truncateText(rest, maxLength);
   const result: ExtractedText = {
@@ -475,22 +505,20 @@ export async function runExtraction(
  * stream stopped, so a big page still yields its beginning, where the
  * article text normally starts, instead of nothing.
  */
-async function readUpTo(stream: AsyncIterable<Buffer | string>, maxBytes: number): Promise<{ text: string; cut: boolean }> {
-  // Decoded chunk by chunk: the decoder holds back a character split across
-  // two chunks instead of turning each half into U+FFFD.
-  const decoder = new StringDecoder('utf8');
-  let text = '';
+async function readUpTo(stream: AsyncIterable<Buffer | string>, maxBytes: number): Promise<{ bytes: Buffer; cut: boolean }> {
+  // Uint8Array through unknown: @types/node and this TypeScript version disagree on Buffer
+  const chunks: Uint8Array[] = [];
   let total = 0;
   for await (const chunk of stream) {
     const buf = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
     if (total + buf.length > maxBytes) {
-      text += decoder.write(buf.subarray(0, maxBytes - total));
-      return { text: text + decoder.end(), cut: true };
+      chunks.push(buf.subarray(0, maxBytes - total) as unknown as Uint8Array);
+      return { bytes: Buffer.concat(chunks), cut: true };
     }
-    text += decoder.write(buf);
+    chunks.push(buf as unknown as Uint8Array);
     total += buf.length;
   }
-  return { text: text + decoder.end(), cut: false };
+  return { bytes: Buffer.concat(chunks), cut: false };
 }
 
 /**
@@ -704,7 +732,8 @@ export async function fetchPageContent(
     body?.on?.('error', () => undefined);
 
     const contentType = response.headers?.['content-type'];
-    if (!isHtmlContentType(contentType)) {
+    let kind = contentKind(contentType);
+    if (!kind) {
       return { content: '', truncated: false, error: `Unsupported content type: ${contentType}` };
     }
     // axios removes the header once it has decoded the body; one left over is
@@ -714,15 +743,19 @@ export async function fetchPageContent(
       return { content: '', truncated: false, error: `Unsupported content encoding: ${encoding}` };
     }
 
-    const { text, cut } = await readUpTo(body as AsyncIterable<Buffer | string>, maxBytes);
+    const { bytes, cut } = await readUpTo(body as AsyncIterable<Buffer | string>, maxBytes);
     clearTimeout(deadline);
 
-    let html = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-    if (cut) {
-      html = trimCutHtml(html);
+    const text = decodeBody(bytes, contentType, cut);
+    if (kind === 'text' && looksLikeHtml(text)) kind = 'html';
+    if (kind === 'text' && text.includes('\0')) {
+      return { content: '', truncated: false, error: `The file is not text, although its type is ${contentType}` };
     }
     const start = options.start ?? 0;
-    const extracted = await runExtraction(html, maxLength, { start });
+    const extracted =
+      kind === 'text'
+        ? pieceOfText(text, maxLength, start)
+        : await runExtraction(cut ? trimCutHtml(text) : text, maxLength, { start });
     if (extracted.error) {
       return { content: '', truncated: false, error: extracted.error };
     }
