@@ -19,7 +19,8 @@ updates:
         versions: [">=10.0.0"]
       # linkedom 0.18.13 and later depend on css-select 7, which is ESM-only and
       # needs Node 20.19 or later: Jest cannot load it (every suite that imports
-      # pageContent fails) and the package supports Node 18. Stay on 0.18.12
+      # pageContent fails) and the package supports Node 18. package.json pins
+      # 0.18.12 exactly, because a user's npm does not read our lockfile. Keep it
       # until the Node floor and the test setup are moved on purpose.
       - dependency-name: "linkedom"
         versions: [">=0.18.13"]
