@@ -12,6 +12,7 @@ import { getCooldownReason } from './challengeCooldown';
 import { extractVqd } from './vqdExtraction';
 import { DuckDuckGoError, DuckDuckGoErrorType } from './errors';
 import { buildImageFilterParam, ImageFilters } from './imageFilters';
+import { DirectSearchResult, parseWebResults } from './resultHtml';
 
 /**
  * Wraps a failed request in the error class n8n renders best.
@@ -26,87 +27,6 @@ function wrapRequestFailure(node: INode, error: any, message: string): Error {
   return error?.response
     ? new NodeApiError(node, error as JsonObject, { message })
     : new NodeOperationError(node, error as Error, { message });
-}
-
-/**
- * Clean text by removing HTML entities and normalizing whitespace
- */
-function cleanText(text: string): string {
-  return text
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&#x27;/g, "'")
-    .replace(/<\/?b>/g, '') // Remove bold tags
-    .replace(/<[^>]*>/g, '') // Remove all HTML tags
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-/**
- * Returns true if the parsed URL belongs to a known ad or tracker destination
- * that must be dropped from search results.
- * Hostname comparisons use toLowerCase() for safety.
- */
-function isBlockedAdUrl(u: URL): boolean {
-  const host = u.hostname.toLowerCase();
-  if (host === 'duckduckgo.com' && u.pathname === '/y.js') return true;
-  if ((host === 'bing.com' || host.endsWith('.bing.com')) && u.pathname === '/aclick') return true;
-  if (u.searchParams.has('ad_provider') || u.searchParams.has('ad_type') || u.searchParams.has('ad_domain')) return true;
-  return false;
-}
-
-/**
- * Normalise a URL extracted from DuckDuckGo search HTML.
- *
- * Returns null   → caller must discard this result (ad or unresolvable redirect).
- * Returns string → the clean, final destination URL.
- *
- * Handles:
- *   - Protocol-relative hrefs (//host/path) → https:host/path  (no double-slash)
- *   - duckduckgo.com/y.js              → null  (JS ad redirect)
- *   - bing.com/aclick                   → null  (Bing ad click tracker)
- *   - ?ad_provider / ?ad_type / ?ad_domain params → null  (DDG ad params)
- *   - duckduckgo.com/l/?uddg=<encoded>  → decoded final destination URL
- *     • URLSearchParams.get() already decodes the value once — no second
- *       decodeURIComponent() call is made, which would corrupt percent-encoded
- *       characters in the target URL (e.g. ?q=100%25+AI → ?q=100%+AI).
- *     • The extracted target is validated with new URL(), must be http/https,
- *       and is re-checked for ad/tracker patterns before being returned.
- */
-function normaliseDdgUrl(raw: string): string | null {
-  if (!raw) return null;
-  // Resolve protocol-relative hrefs so URL constructor can parse them.
-  // Use 'https:' + raw (which already starts with '//') — not 'https://' + raw.
-  const href = raw.startsWith('//') ? `https:${raw}` : raw;
-  if (!href.startsWith('http://') && !href.startsWith('https://')) return null;
-  let u: URL;
-  try { u = new URL(href); } catch { return null; }
-  if (isBlockedAdUrl(u)) return null;
-  // Unwrap DDG organic redirect wrapper → extract and validate the real destination.
-  if (u.hostname.toLowerCase() === 'duckduckgo.com' && u.pathname === '/l/') {
-    // URLSearchParams.get() decodes percent-encoding exactly once.
-    // Do NOT call decodeURIComponent() again on the result.
-    const uddg = u.searchParams.get('uddg');
-    if (!uddg) return null;
-    let target: URL;
-    try { target = new URL(uddg); } catch { return null; }
-    if (target.protocol !== 'http:' && target.protocol !== 'https:') return null;
-    // Re-run ad/tracker check on the decoded destination.
-    if (isBlockedAdUrl(target)) return null;
-    return uddg;
-  }
-  return href;
-}
-
-
-export interface DirectSearchResult {
-  title: string;
-  url: string;
-  description: string;
 }
 
 export interface DirectImageResult {
@@ -206,48 +126,13 @@ export async function directWebSearch(node: INode, query: string, options: {
       timeout: 15000,
     });
 
-    const results: DirectSearchResult[] = [];
     const html = response.data;
-
-    // Split HTML by result containers and parse each one
-    const resultSections = html.split(/<div[^>]*class="[^"]*result results_links[^"]*"[^>]*>/);
-
-    for (let i = 1; i < resultSections.length; i++) {
-      const section = resultSections[i];
-
-      // Extract title and URL from result__title section
-      const titleMatch = section.match(/<h2[^>]*class="result__title"[^>]*>[\s\S]*?<a[^>]*class="result__a"[^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/);
-
-      // Extract description from result__snippet
-      const snippetMatch = section.match(/<a[^>]*class="result__snippet"[^>]*href="[^"]*"[^>]*>(.*?)<\/a>/);
-
-      if (titleMatch) {
-        const rawUrl = titleMatch[1];
-        const title = titleMatch[2];
-        const description = snippetMatch ? snippetMatch[1] : '';
-
-        // normaliseDdgUrl drops ad URLs and decodes DDG redirect wrappers.
-        // Returns null for any result that must be excluded.
-        const url = normaliseDdgUrl(rawUrl);
-        if (title && url) {
-          results.push({
-            title: cleanText(title),
-            url: url,
-            description: cleanText(description),
-          });
-
-          // Limit results if maxResults is specified
-          if (options.maxResults && results.length >= options.maxResults) {
-            break;
-          }
-        }
-      }
-    }
+    const { results, containers } = parseWebResults(html, options.maxResults);
 
     // Nothing parsed — establish why before returning an empty set. This is the
     // only point at which a challenge page can be detected without risking a
     // false positive on marker text appearing inside a real result.
-    if (results.length === 0 && resultSections.length === 1) {
+    if (results.length === 0 && containers === 0) {
       // DuckDuckGo serves its bot-detection page with HTTP 202 — the same status
       // as a genuine no-results page — so the status alone cannot tell them apart.
       // Inspecting the body first stops an IP-level block from being reported as

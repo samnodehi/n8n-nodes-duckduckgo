@@ -11,6 +11,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **18 more regions**, among them Turkey, Ukraine, China, Indonesia, Chile, Colombia, Peru, South Africa, the Philippines and Thailand. The Region list now holds every region of the menu on DuckDuckGo's HTML results page. Nothing was removed or renamed.
+
+### Fixed
+
+- **Web Search: the OR Terms operator failed on every use.** The editor stores comma-separated text and the code expected a list, so the search ended with `operators.or.filter is not a function` before any request, since the first release. The terms are also sent without brackets now: in a live test DuckDuckGo followed `fastify OR koa` and ignored `(fastify OR koa)`.
+- **Text in angle brackets was missing from result titles and descriptions.** `impl Future<Output = T>` came back as `impl Future`, and "the `<div>` tag" as "the tag": the escaped text was decoded first and then removed as if it were markup. It now stays, in Web Search and in the News/Video fallback.
+- **News and Video fallback results had no description.** The fallback read each result only up to its title. It now reads the page as Web Search does, and the check that drops unrelated fallback news now looks at the description too, without counting words such as "the" or "what" as a match.
+- **News and Video texts could contain `<b>` tags**, DuckDuckGo's marks around the words of the query. They are removed.
+- **A result address with several parameters could contain `&amp;`** instead of `&`.
+- **Pages that are not in UTF-8 came back with `�` in place of their letters, without an error.** The encoding is now read from the byte order mark, the `Content-Type` header or the declaration in the document. This covers the encodings browsers know, such as Windows-1251, Shift_JIS, EUC-KR and GBK. UTF-8 pages that a server labels `iso-8859-1` or `windows-1252`, as many do without looking at the file, are still read as UTF-8.
+- **Text files were damaged or refused.** `text/plain` was treated as HTML, so `<...>` parts and line breaks were lost, and Markdown, CSV, JSON, YAML and XML gave `Unsupported content type`. They are now returned as they are, by Extract Page Content and by Fetch Page Content. A PDF is still refused.
+- **Search operators given as one text** (`"searchOperators": "site:arxiv.org filetype:pdf"`, as the README showed) sent a meaningless query. Such text is now added to the query as it is, and the README shows the fields the editor stores. Numbers and lists from an expression work too.
+- **Language Code refused most languages**, for example `fa`, `uk` and `cs`. Any two-letter code is accepted now.
+- **The descriptions of the search operators say which ones DuckDuckGo does not document** (OR Terms, In Body, Related, Cache, Define, All In Title, All In URL, All In Text, Location, Language Code). They stay available. Exclude Words shows how to leave out a whole site (`site:example.com`).
+- **README: how to use the node as an AI Agent tool.** The steps did not say that the query must be left to the model, and without that the tool has no input. A line about an environment variable that the n8n versions this node runs on no longer read was removed.
+
 ---
 
 ## [32.21.0] - 2026-12-22

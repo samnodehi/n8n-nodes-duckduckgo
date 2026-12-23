@@ -60,7 +60,7 @@ import {
 } from './cache';
 
 
-import { buildSearchQuery, validateSearchOperators, OPERATOR_INFO, ISearchOperators } from './searchOperators';
+import { buildSearchQuery, normaliseSearchOperators, validateSearchOperators, OPERATOR_INFO } from './searchOperators';
 import { fallbackNewsSearch, fallbackVideoSearch, FallbackSearchResponse } from './fallbackSearch';
 import { validateVideoFilters } from './videoFilters';
 import { fetchPageContent, fetchPageContents } from './pageContent';
@@ -123,6 +123,12 @@ function enhanceSearchQuery(query: string, searchType: string = 'web'): string {
 
   return enhancedQuery;
 }
+
+/** English words that say nothing about a topic, for the relevance check of fallback news. */
+const FUNCTION_WORDS = new Set((
+  'the and for with from that this these those what when where which who whom how why are was were been has have had ' +
+  'not but you your they their our his her its about into over under after before between can could will would should may than then there'
+).split(' '));
 
 /**
  * Opt-in enrichment: fetch the top-N result pages and attach their extracted
@@ -697,7 +703,7 @@ export class DuckDuckGo implements INodeType {
                 type: 'string',
                 default: '',
                 placeholder: 'term1, term2, term3',
-                description: 'Search for any of these terms (comma-separated). Example: python, javascript, typescript.',
+                description: 'Search for any of these terms (comma-separated). Not documented by DuckDuckGo, so it may stop working. Example: python, javascript, typescript.',
               },
               {
                 displayName: 'Related',
@@ -1397,7 +1403,7 @@ export class DuckDuckGo implements INodeType {
             timeFilter?: string;
             returnRawResults?: boolean;
             useSearchOperators?: boolean;
-            searchOperators?: ISearchOperators;
+            searchOperators?: unknown;
             fetchPageContent?: boolean;
             pageContentMaxResults?: number;
             pageContentMaxLength?: number;
@@ -1407,11 +1413,12 @@ export class DuckDuckGo implements INodeType {
 
           // Enhanced query processing for better results
           let enhancedQuery = query;
-          const operators = options.searchOperators;
-          const hasOperatorValues = operators && Object.values(operators).some(v => v != null && String(v).trim() !== '');
+          const operators = normaliseSearchOperators(options.searchOperators);
+          // Values are used even with the switch off, as in every version so far
+          const hasOperatorValues = Object.keys(operators).length > 0;
 
-          if ((options.useSearchOperators || hasOperatorValues) && operators) {
-            const validationErrors = validateSearchOperators(operators);
+          if (hasOperatorValues) {
+            const validationErrors = typeof operators === 'string' ? [] : validateSearchOperators(operators);
             if (validationErrors.length === 0) {
               enhancedQuery = buildSearchQuery(query, operators);
             } else if (options.useSearchOperators) {
@@ -2181,13 +2188,17 @@ export class DuckDuckGo implements INodeType {
                 //   - keep tokens with length >= 3
                 //   - explicitly also keep 'ai' (2-char but a known meaningful term)
                 //   - all other 2-char tokens are excluded to avoid noise
+                //   - leave out function words, which nearly every description
+                //     contains, unless the query has no other words ('The Who')
                 const EXPLICIT_SHORT_TOKENS = new Set(['ai']);
 
                 const tokenize = (value: string): string[] =>
                   (value.toLowerCase().match(/[a-z0-9]+/g) || []);
 
-                const queryTokens = tokenize(newsQuery)
+                const queryWords = tokenize(newsQuery)
                   .filter(t => t !== 'news' && (t.length >= 3 || EXPLICIT_SHORT_TOKENS.has(t)));
+                const contentWords = queryWords.filter(t => !FUNCTION_WORDS.has(t));
+                const queryTokens = contentWords.length > 0 ? contentWords : queryWords;
 
                 const relevantResults = queryTokens.length === 0
                   ? fallbackResult.results

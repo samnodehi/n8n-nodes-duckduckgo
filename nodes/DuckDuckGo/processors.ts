@@ -41,8 +41,9 @@ export function processWebSearchResults(
     .map((item, index) => ({
       json: {
         position: index + 1,
-        title: decodeHtmlEntities(item.title || '') || '',
-        description: decodeHtmlEntities(item.description || '') || '',
+        // Text arrives decoded (resultHtml.ts); decoding again would change text that shows an entity
+        title: item.title || '',
+        description: item.description || '',
         url: stripTrackingParameters(item.url || ''),
         hostname: item.hostname || '',
         sourceType: 'web',
@@ -205,8 +206,8 @@ export function processNewsSearchResults(
 ): INodeExecutionData[] {
   return results.map((item) => ({
     json: {
-      title: decodeHtmlEntities(item.title),
-      description: decodeHtmlEntities(item.excerpt),
+      title: item.title || null,
+      description: item.excerpt || null,
       url: stripTrackingParameters(item.url),
       imageUrl: item.image,
       date: formatDate(item.date),
@@ -235,8 +236,8 @@ export function processVideoSearchResults(
 ): INodeExecutionData[] {
   return results.map((item) => ({
     json: {
-      title: decodeHtmlEntities(item.title),
-      description: decodeHtmlEntities(item.description),
+      title: item.title || null,
+      description: item.description || null,
       url: stripTrackingParameters(item.url),
       imageUrl: item.image,
       duration: item.duration,

@@ -108,6 +108,15 @@ describe('the mapping', () => {
     expect(RAW_VIDEOS.results.map(mapVideoResult)).toEqual(fromLibrary.results);
   });
 
+  it('removes the <b> marks and keeps a tag the text shows', () => {
+    const raw = { title: 'The <b>news</b> on 3 < 5', excerpt: 'Use <B>bold</B> as &lt;b&gt;' };
+    expect(mapNewsResult(raw)).toMatchObject({ title: 'The news on 3 < 5', excerpt: 'Use bold as <b>' });
+    expect(mapVideoResult({ title: raw.title, description: raw.excerpt })).toMatchObject({
+      title: 'The news on 3 < 5',
+      description: 'Use bold as <b>',
+    });
+  });
+
   it('decodes every named, decimal and hex entity, not a short list', () => {
     const [first] = RAW_NEWS.results.map(mapNewsResult);
 

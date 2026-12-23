@@ -45,7 +45,7 @@ An n8n community node for DuckDuckGo search. Search the web, find images, discov
 ## 🤔 Why this node?
 
 - **No API key or paid search API required** — uses DuckDuckGo's public search endpoints directly
-- **Works as an n8n AI Agent tool** — attach it to any Agent node; no extra setup needed
+- **Works as an n8n AI Agent tool** — attach it to any Agent node and let the model fill the query ([setup](#-ai-agent-usage))
 - **Four search types in one node** — Web, Image, News, and Video from a single, consistent interface
 - **Clean JSON output designed for automation** — predictable field names, no noise, easy to wire into downstream nodes
 - **A short result set says why** — if the node returns fewer results than you asked for because something stopped it, it warns on the canvas with how many it asked for, how many it got and why, rather than handing back a quietly short list. **Web, News and Video fetch further pages** when you ask for more than the first page holds (in tests, 10–15 results a page for Web and 26–30 for News), following DuckDuckGo's own next-page pointer, dropping results DuckDuckGo repeats across pages, and stopping at five pages to spare your IP's rate limit
@@ -107,8 +107,8 @@ Searches DuckDuckGo and returns organic web results.
 | `safeSearch` | options | Strict | `Strict`, `Moderate`, or `Off` |
 | `region` | string | wt-wt | Locale code (e.g. `de-de`, `fr-fr`) |
 | `timeFilter` | string | (all time) | **Time Period** in the editor: asks DuckDuckGo to limit the results to pages from `d` (past day), `w` (past week), `m` (past month) or `y` (past year); empty is all time and sends no limit. Pages without a date can be left out too, so the list may be shorter. Unlike News Search, whose Time Period defaults to the past week, Web Search without the option is not limited. Any other value is an error, not an unfiltered search |
-| `useSearchOperators` | boolean | false | Enable advanced operator parsing |
-| `searchOperators` | string | — | Operator string appended to query |
+| `useSearchOperators` | boolean | false | Shows the Search Operators fields in the editor |
+| `searchOperators` | object | — | Operators added to the query, one field each (see [Search Operators](#-search-operators)). Text such as `site:arxiv.org filetype:pdf`, given by an expression, is added as it is |
 | `fetchPageContent` | boolean | false | Fetch each result's page and extract its main text (opt-in; see [Page Content Extraction](#-page-content-extraction)) |
 | `pageContentMaxResults` | number | 3 | How many top results to fetch content for (when enabled) |
 | `pageContentMaxLength` | number | 2000 | Truncate extracted text to N characters (0 = no limit) |
@@ -327,9 +327,11 @@ Fetches **any URL** (not a search) and extracts its main readable text — usefu
 | `includePageMetadata` | boolean | false | Also return title/author/published/excerpt/siteName when the page is an article |
 | `pageContentStart` | number | 0 | **Start Character** in the editor: where in the extracted text to begin, to read a long page in pieces |
 
-**Reading a long page in pieces.** When text is left out because of `pageContentMaxLength`, the output has `pageContentNextStart` (give it as `pageContentStart` to get the next piece) and `pageContentLength` (characters in the extracted text; for a page over 2 MB, of the part that was read). A piece with neither `pageContentNextStart` nor `error` is the last one. A piece that is not the last ends with `…`, which is not part of the page, and is normally cut between words: to join pieces, remove the `…` and put a space between them (line breaks at the joins are not kept). Each piece downloads and extracts the page again, so a page that changes between two calls can shift the pieces (a different `pageContentLength` is the sign), and very small pieces mean many downloads; where the whole page fits your model, raising `pageContentMaxLength` or setting it to `0` is simpler. An AI Agent can choose the start itself if Start Character holds `{{ $fromAI('start_character', 'Where to continue reading a long page; 0 for the beginning', 'number', 0) }}`. A start past the end gives an empty `content` and an `error` that names the length.
+**Reading a long page in pieces.** When text is left out because of `pageContentMaxLength`, the output has `pageContentNextStart` (give it as `pageContentStart` to get the next piece) and `pageContentLength` (characters in the extracted text; for a page over 2 MB, of the part that was read). A piece with neither `pageContentNextStart` nor `error` is the last one. A piece that is not the last ends with `…`, which is not part of the page, and is normally cut between words: to join pieces, remove the `…` and put a space between them (line breaks at the joins are not kept; for a text file, see below, put nothing between them). Each piece downloads and extracts the page again, so a page that changes between two calls can shift the pieces (a different `pageContentLength` is the sign), and very small pieces mean many downloads; where the whole page fits your model, raising `pageContentMaxLength` or setting it to `0` is simpler. An AI Agent can choose the start itself if Start Character holds `{{ $fromAI('start_character', 'Where to continue reading a long page; 0 for the beginning', 'number', 0) }}`. A start past the end gives an empty `content` and an `error` that names the length.
 
 The node reads at most the first 2 MB of a page's HTML. A longer page is read up to there - where the article text normally starts - and the result has `pageContentTruncated: true`. If those 2 MB hold no readable text, `content` is empty and the `error` field says `No readable text in the first 2 MB of the page`.
+
+**What can be read.** Web pages, and files that are text as they are: plain text, Markdown, CSV, JSON, YAML, XML and feeds. A text file is returned unchanged, with its spaces and line breaks, so the pieces of a long one put together without the `…` are the file. Everything else, such as a PDF or an image, gives `Unsupported content type: …`. The encoding is taken from the page (byte order mark, `Content-Type` header, declaration in the document), so pages in Windows-1251, Shift_JIS, GBK and the like are read correctly; UTF-8 is assumed when nothing is declared.
 
 **Sample output:**
 
@@ -745,21 +747,27 @@ This node supports `usableAsTool: true`, making it available as a tool inside n8
 
 1. Create an **AI Agent** node in your workflow
 2. Add **DuckDuckGo Search** as a connected tool
-3. Configure the default operation and parameters
-4. The agent will invoke the tool autonomously when a search is needed
+3. Choose the operation
+4. **Let the model fill the query:** on the query field (for Extract Page Content, the URL field) click the button *Let the model define this parameter*, or enter this expression. Without it the tool has no input for the model, and every call fails with "Query is required" or searches for the same fixed text
+
+   ```
+   {{ $fromAI('query', 'What to search for', 'string') }}
+   ```
+
+5. The agent calls the tool when it needs a search
 
 **Notes for AI Agent use:**
 
 - Output fields are consistent and predictable, suitable for LLM processing
 - `isFallback: true` on news/video results signals lower-confidence data to downstream logic
 - Specific error messages (VQD missing, 403, parser failure) help agents self-diagnose
-- Some older n8n versions may require the environment variable `N8N_COMMUNITY_PACKAGES_ALLOW_TOOL_USAGE=true` to expose community nodes as agent tools
+- Other text and number fields can be left to the model in the same way, for example **Start Character** to read a long page in pieces
 
 ---
 
 ## 🔍 Search Operators
 
-Advanced query operators are supported for **Web Search** only. Enable `useSearchOperators` and the operator string is appended to the query before being sent to DuckDuckGo.
+Advanced query operators are supported for **Web Search** only. Turn on **Use Search Operators**, add the fields you need, and they are added to the query before it is sent to DuckDuckGo. You can also type operators in the query itself.
 
 | Operator | Example | Effect |
 |----------|---------|--------|
@@ -768,8 +776,12 @@ Advanced query operators are supported for **Web Search** only. Enable `useSearc
 | `intitle:` | `intitle:"machine learning"` | Match in page titles |
 | `inurl:` | `inurl:tutorial` | Match in page URLs |
 | `"exact phrase"` | `"transformer architecture"` | Exact phrase match |
-| `-exclude` | `python -snake` | Exclude a term |
-| `OR` | `cat OR dog` | Either term |
+| `-exclude` | `python -snake` | Exclude a term. **Exclude Words** takes several, separated by commas |
+| `-site:` | `python -site:pinterest.com` | Exclude a site; in **Exclude Words**, write `site:pinterest.com` |
+
+These are the operators [DuckDuckGo documents](https://duckduckgo.com/duckduckgo-help-pages/results/syntax/). It says itself that they do not always work fully, and that related results can appear when nothing matches, so check the results if your workflow depends on them.
+
+The node also offers **OR Terms** (`cat OR dog`, which worked when we tried it), In Body, Related, Cache, Define, All In Title, All In URL, All In Text, Location and Language Code. DuckDuckGo does not document these, so they may have no effect or stop working. For a country use the **Region** option instead.
 
 **Example:**
 
@@ -779,7 +791,10 @@ Advanced query operators are supported for **Web Search** only. Enable `useSearc
   "query": "machine learning",
   "webSearchOptions": {
     "useSearchOperators": true,
-    "searchOperators": "site:arxiv.org filetype:pdf"
+    "searchOperators": {
+      "site": "arxiv.org",
+      "filetype": "pdf"
+    }
   }
 }
 ```
@@ -801,10 +816,12 @@ Pass a DuckDuckGo locale code as the `region` parameter. The node does not apply
 | Japan | `jp-jp` |
 | Brazil (Portuguese) | `br-pt` |
 | China | `cn-zh` |
+| Turkey | `tr-tr` |
+| Ukraine | `ua-uk` |
 | Russia | `ru-ru` |
 | Netherlands | `nl-nl` |
 
-Many locale codes are supported. Use `wt-wt` for no regional bias. Region codes follow the DuckDuckGo `kl` parameter format.
+The Region list in the editor holds every region of DuckDuckGo's own menu. Use `wt-wt` for no regional bias. Region codes follow the DuckDuckGo `kl` parameter format; a code that is not in the list can be given with an expression.
 
 ---
 
@@ -936,7 +953,7 @@ Extraction runs in a worker thread, one page at a time, with a 10-second limit p
 
 - ⚠️ **Privacy:** when enabled, the node makes HTTP requests to the **third-party result sites** — not only to DuckDuckGo. It is off by default precisely to preserve the DuckDuckGo-only guarantee.
 - **Speed:** each fetched result is one extra HTTP request. Keep `pageContentMaxResults` small (default 3) for fast workflows.
-- **Resilience:** a page that times out, blocks bots, takes too long to parse, or returns non-HTML does not fail the search — that result gets an empty `pageContent` and a `pageContentError` instead.
+- **Resilience:** a page that times out, blocks bots, takes too long to parse, or is neither a web page nor a text file does not fail the search — that result gets an empty `pageContent` and a `pageContentError` instead.
 - **JavaScript-rendered sites:** pages that render content client-side return little text from a raw fetch. Extracting those needs a headless browser, which is out of scope for this node.
 - **Quality:** Readability handles most article pages cleanly; sites it cannot parse fall back to a DOM/heuristic path that may keep a little navigation text. Page metadata (especially `pageAuthor`) is also extracted heuristically and may occasionally be imprecise. For the highest-quality extraction or summarisation, pipe `pageContent` into a downstream LLM node in your workflow.
 

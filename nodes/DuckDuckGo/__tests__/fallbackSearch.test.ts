@@ -23,13 +23,17 @@ const mockedAxios = axios as jest.Mocked<typeof axios>;
 // ---------------------------------------------------------------------------
 
 /**
- * Build a minimal DuckDuckGo HTML result block compatible with the
- * parseSearchResultsFromHTML regex.
+ * A result block shaped like a live page: the title and the snippet sit in
+ * separate elements, with the address line and its own <div>s between them.
  */
 function makeResultDiv(href: string, title: string, snippet: string): string {
-  return `<div class="result results_links web-result">
-  <a class="result__a" href="${href}">${title}</a>
-  <span class="result__snippet">${snippet}</span>
+  return `<div class="result results_links results_links_deep web-result ">
+  <div class="links_main links_deep result__body">
+    <h2 class="result__title"><a rel="nofollow" class="result__a" href="${href}">${title}</a></h2>
+    <div class="result__extras"><div class="result__extras__url"><a class="result__url" href="${href}">address</a></div></div>
+    <a class="result__snippet" href="${href}">${snippet}</a>
+    <div class="clear"></div>
+  </div>
 </div>`;
 }
 
@@ -44,6 +48,23 @@ function htmlPage(...blocks: string[]): string {
 describe('fallbackWebSearch — ad filtering and URL normalisation (normaliseDdgUrl)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it('returns the snippet of each result as its body', async () => {
+    mockedAxios.get = jest.fn().mockResolvedValue({
+      status: 200,
+      data: htmlPage(
+        makeResultDiv('https://a.example.com/', 'A &amp; <b>B</b>', 'The <b>&lt;div&gt;</b> tag'),
+        makeResultDiv('https://c.example.com/?a=1&amp;b=2', 'C', 'Second'),
+      ),
+    });
+
+    const { results } = await fallbackWebSearch('q');
+
+    expect(results).toEqual([
+      { title: 'A & B', href: 'https://a.example.com/', body: 'The <div> tag' },
+      { title: 'C', href: 'https://c.example.com/?a=1&b=2', body: 'Second' },
+    ]);
   });
 
   it('drops result whose href is a duckduckgo.com/y.js ad redirect', async () => {

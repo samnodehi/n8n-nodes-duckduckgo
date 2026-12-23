@@ -292,14 +292,14 @@ describe('pageContent', () => {
       expect(result.content.endsWith('…')).toBe(true);
     });
 
-    it('skips non-HTML content types', async () => {
+    it('refuses what is neither a page nor text', async () => {
       mockedAxios.get = jest.fn().mockResolvedValue({
         status: 200,
-        headers: { 'content-type': 'application/json' },
-        data: bodyOf('{"a":1}'),
+        headers: { 'content-type': 'application/pdf' },
+        data: bodyOf('%PDF-1.7'),
       });
 
-      const result = await fetchPageContent('https://api.example.com/data.json');
+      const result = await fetchPageContent('https://example.com/paper.pdf');
       expect(result.content).toBe('');
       expect(result.error).toContain('Unsupported content type');
     });
@@ -395,9 +395,9 @@ describe('pageContent', () => {
     });
 
     it('stops reading a body it will not use', async () => {
-      const body = bodyOf('{"a":1}');
-      mockedAxios.get = jest.fn().mockResolvedValue({ status: 200, headers: { 'content-type': 'application/json' }, data: body });
-      await fetchPageContent('https://api.example.com/data.json');
+      const body = bodyOf('%PDF-1.7');
+      mockedAxios.get = jest.fn().mockResolvedValue({ status: 200, headers: { 'content-type': 'application/pdf' }, data: body });
+      await fetchPageContent('https://example.com/paper.pdf');
       expect(body.destroyed).toBe(true);
     });
 
