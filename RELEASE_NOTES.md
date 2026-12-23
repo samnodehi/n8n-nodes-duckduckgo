@@ -26,7 +26,12 @@
 
 ## What you might notice
 
-A workflow that has OR Terms filled in returns results where it returned an error. Where Include Page Metadata is on, more pages carry metadata and there are two more fields. An Instant Answer can have up to three more fields. Titles and descriptions can hold `<` and `>` where text used to be missing, so escape them if you put them into HTML yourself.
+- A workflow that has OR Terms filled in returns results where it returned an error. If an expression gave the terms as a list, the search ran before; it is now sent without brackets, so its results change.
+- A result address with several parameters now has `&` where it could have `&amp;`, so a workflow that compares addresses can see such a result as new.
+- Titles and descriptions can hold `<` and `>` where text used to be missing. Escape them if you put them into HTML yourself.
+- The text of a plain text file keeps its line breaks and spaces. If you join the pieces of a long one, put nothing between them, not a space.
+- When News Search uses its fallback, it can keep a different set of results: the descriptions are checked too, and words such as "the" no longer count as a match.
+- With Include Page Metadata on, more pages carry metadata and there are two more fields. An Instant Answer can have up to three more fields.
 
 ---
 
