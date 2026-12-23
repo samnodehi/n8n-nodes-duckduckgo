@@ -59,6 +59,7 @@
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.7",
     "@types/jest": "^29.5.14",
+    "@types/turndown": "^5.0.6",
     "@typescript-eslint/parser": "^8.74.0",
     "babel-jest": "^29.7.0",
     "copyfiles": "^2.4.1",
@@ -77,10 +78,12 @@
     "typescript": "^5.4.0"
   },
   "dependencies": {
+    "@joplin/turndown-plugin-gfm": "^1.0.73",
     "@mozilla/readability": "^0.6.0",
     "axios": "^1.22.0",
     "html-entities": "^2.6.0",
-    "linkedom": "^0.18.0"
+    "linkedom": "^0.18.0",
+    "turndown": "^7.2.5"
   },
   "peerDependencies": {
     "n8n-workflow": "*"

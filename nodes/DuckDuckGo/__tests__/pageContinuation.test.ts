@@ -25,7 +25,7 @@ const pieces = (maxLength: number) => {
   const out: string[] = [];
   let start: number | undefined = 0;
   while (start !== undefined) {
-    const piece = extractFromHtml(HTML, maxLength, start);
+    const piece = extractFromHtml(HTML, maxLength, { start });
     out.push(piece.content);
     if (piece.nextStart !== undefined) expect(piece.nextStart).toBeGreaterThan(start);
     start = piece.nextStart;
@@ -48,7 +48,7 @@ describe('extractFromHtml with a start', () => {
   });
 
   it('gives the length of the whole text and no next start at its end', () => {
-    const piece = extractFromHtml(HTML, 0, 100);
+    const piece = extractFromHtml(HTML, 0, { start: 100 });
 
     expect(piece.length).toBe(full.content.length);
     expect(piece.truncated).toBe(false);
@@ -59,7 +59,7 @@ describe('extractFromHtml with a start', () => {
   it('moves a start inside a surrogate pair back to the pair', () => {
     const inside = full.content.indexOf('🚲') + 1;
 
-    expect(extractFromHtml(HTML, 0, inside).content.startsWith('🚲')).toBe(true);
+    expect(extractFromHtml(HTML, 0, { start: inside }).content.startsWith('🚲')).toBe(true);
   });
 });
 

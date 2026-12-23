@@ -327,9 +327,10 @@ Fetches **any URL** (not a search) and extracts its main readable text — usefu
 | `pageContentMaxLength` | number | 2000 | Truncate extracted text to N characters (0 = no limit) |
 | `pageContentTimeout` | number | 8000 | Time allowed for the whole download, in ms |
 | `includePageMetadata` | boolean | false | Also return title/author/published/excerpt/siteName when the page is an article |
+| `pageContentFormat` | string | text | **Output Format**: `text` for the words only, or `markdown` to keep headings, lists, tables, code blocks and links (made absolute; pictures are left out). See [Markdown output](#markdown-output) |
 | `pageContentStart` | number | 0 | **Start Character** in the editor: where in the extracted text to begin, to read a long page in pieces |
 
-**Reading a long page in pieces.** When text is left out because of `pageContentMaxLength`, the output has `pageContentNextStart` (give it as `pageContentStart` to get the next piece) and `pageContentLength` (characters in the extracted text; for a page over 2 MB, of the part that was read). A piece with neither `pageContentNextStart` nor `error` is the last one. A piece that is not the last ends with `…`, which is not part of the page, and is normally cut between words: to join pieces, remove the `…` and put a space between them (line breaks at the joins are not kept; for a text file, see below, put nothing between them). Each piece downloads and extracts the page again, so a page that changes between two calls can shift the pieces (a different `pageContentLength` is the sign), and very small pieces mean many downloads; where the whole page fits your model, raising `pageContentMaxLength` or setting it to `0` is simpler. An AI Agent can choose the start itself if Start Character holds `{{ $fromAI('start_character', 'Where to continue reading a long page; 0 for the beginning', 'number', 0) }}`. A start past the end gives an empty `content` and an `error` that names the length.
+**Reading a long page in pieces.** When text is left out because of `pageContentMaxLength`, the output has `pageContentNextStart` (give it as `pageContentStart` to get the next piece) and `pageContentLength` (characters in the extracted text; for a page over 2 MB, of the part that was read). A piece with neither `pageContentNextStart` nor `error` is the last one. A piece that is not the last ends with `…`, which is not part of the page, and is normally cut between words: to join pieces, remove the `…` and put a space between them (line breaks at the joins are not kept; for a text file and for Markdown output, see below, put nothing between them). Each piece downloads and extracts the page again, so a page that changes between two calls can shift the pieces (a different `pageContentLength` is the sign), and very small pieces mean many downloads; where the whole page fits your model, raising `pageContentMaxLength` or setting it to `0` is simpler. An AI Agent can choose the start itself if Start Character holds `{{ $fromAI('start_character', 'Where to continue reading a long page; 0 for the beginning', 'number', 0) }}`. A start past the end gives an empty `content` and an `error` that names the length.
 
 The node reads at most the first 2 MB of a page's HTML. A longer page is read up to there - where the article text normally starts - and the result has `pageContentTruncated: true`. If those 2 MB hold no readable text, `content` is empty and the `error` field says `No readable text in the first 2 MB of the page`.
 
@@ -451,8 +452,8 @@ This uses DuckDuckGo's suggestion endpoint, which needs no VQD token and returns
 
 | Operation | Extra parameters |
 |-----------|-----------------|
-| Web Search | `useSearchOperators`, `searchOperators`, `timeFilter` (`d`, `w`, `m`, `y`, or `custom` with `dateFrom` and `dateTo`), `fetchPageContent` (+ `pageContentMaxResults`, `pageContentMaxLength`, `pageContentTimeout`) |
-| News Search | `timePeriod` (`d`, `w`, `m`, `y`), `fetchPageContent` (+ `pageContentMaxResults`, `pageContentMaxLength`, `pageContentTimeout`) |
+| Web Search | `useSearchOperators`, `searchOperators`, `timeFilter` (`d`, `w`, `m`, `y`, or `custom` with `dateFrom` and `dateTo`), `fetchPageContent` (+ `pageContentMaxResults`, `pageContentMaxLength`, `pageContentTimeout`, `pageContentFormat`) |
+| News Search | `timePeriod` (`d`, `w`, `m`, `y`), `fetchPageContent` (+ `pageContentMaxResults`, `pageContentMaxLength`, `pageContentTimeout`, `pageContentFormat`) |
 | Image Search | `timeFilter` (`Day`, `Week`, `Month`, `Year`), `sizeFilter`, `colorFilter`, `typeFilter`, `layoutFilter`, `licenseFilter` (values in [Image Search](#image-search)) |
 | Video Search | `timeFilter` (`d`, `w`, `m`), `durationFilter` (`short`, `medium`, `long`) |
 | Extract Page Content | `url`, `pageContentMaxLength`, `pageContentTimeout`, `includePageMetadata`, `pageContentStart` |
@@ -945,11 +946,16 @@ To get **more text**, enable **Fetch Page Content** (available on **Web Search**
 | `pageContentMaxResults` | `3` | Fetch content for the top N results only (controls speed) |
 | `pageContentMaxLength` | `2000` | Truncate each `pageContent` to N characters (`0` = no limit) |
 | `pageContentTimeout` | `8000` | Time allowed for each page's whole download - connecting, redirects and body - in milliseconds |
+| `pageContentFormat` | `text` | `text`, or `markdown` to keep headings, lists, tables, code and links (see [Markdown output](#markdown-output)) |
 | `includePageMetadata` | `false` | Also add `pageTitle` / `pageAuthor` / `pagePublished` / `pageExcerpt` / `pageSiteName` (when the page is an article) |
 
 **How it works:** extraction is three-tiered — (1) [Mozilla Readability](https://github.com/mozilla/readability) over a lightweight [linkedom](https://github.com/WebReflection/linkedom) DOM pulls the main article text and drops nav/boilerplate; (2) when Readability finds no article, a DOM heuristic removes boilerplate and high link-density blocks (menus not wrapped in `<nav>`); (3) if DOM parsing fails, a dependency-free regex heuristic is the last resort. The result feeds clean text to downstream nodes or AI agents.
 
 Extraction runs in a worker thread, one page at a time, with a 10-second limit per page that is separate from `pageContentTimeout`. Some HTML is slow to parse on purpose or by accident - Readability takes seconds to minutes on a few kilobytes of deeply nested elements, and the regex fallback is quadratic on an unclosed `<script>` flood - so a page that runs over gets `Page took too long to process (over 10 s)` instead of freezing n8n. The worker's heap is capped at 512 MB; a page that runs out of it gets `Page needs too much memory to process`. Other failures inside the worker read `Page could not be processed: …`. If the worker script cannot be loaded at all, extraction runs on the main thread, without the limit, as it did before.
+
+#### Markdown output
+
+With `pageContentFormat: "markdown"` the text comes from the same part of the page, but its structure stays visible: a price table is still a table, a code block keeps its line breaks and language, and links have full addresses that an AI Agent can follow. It costs characters: a page with many links can become much longer, so a limit such as `pageContentMaxLength: 2000` covers less of the page than in plain text. Text files, Markdown files among them, are returned as they are in both formats. A page nested too deeply to convert comes back as plain text.
 
 **Important caveats:**
 

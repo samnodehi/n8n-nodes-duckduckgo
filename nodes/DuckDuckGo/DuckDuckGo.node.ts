@@ -3,6 +3,7 @@
  */
 import {
   IExecuteFunctions,
+  INode,
   INodeExecutionData,
   INodeType,
   INodeTypeDescription,
@@ -64,7 +65,7 @@ import {
 import { buildSearchQuery, normaliseSearchOperators, validateSearchOperators, OPERATOR_INFO } from './searchOperators';
 import { fallbackNewsSearch, fallbackVideoSearch, FallbackSearchResponse } from './fallbackSearch';
 import { validateVideoFilters } from './videoFilters';
-import { fetchPageContent, fetchPageContents } from './pageContent';
+import { fetchPageContent, fetchPageContents, PageFormat, toPageFormat } from './pageContent';
 import { getInstantAnswer } from './instantAnswer';
 import { getAutocomplete } from './autocomplete';
 import { getCooldownReason } from './challengeCooldown';
@@ -131,6 +132,15 @@ const FUNCTION_WORDS = new Set((
   'not but you your they their our his her its about into over under after before between can could will would should may than then there'
 ).split(' '));
 
+/** The Output Format option; an unknown value is an error of the item. */
+function readPageFormat(node: INode, itemIndex: number, value: unknown): PageFormat {
+  try {
+    return toPageFormat(value);
+  } catch (error) {
+    throw new NodeOperationError(node, error as Error, { itemIndex });
+  }
+}
+
 /**
  * Opt-in enrichment: fetch the top-N result pages and attach their extracted
  * main text as `pageContent` (with `pageContentTruncated` / `pageContentError`
@@ -145,6 +155,7 @@ async function enrichWithPageContent(
     pageContentMaxLength?: number;
     pageContentTimeout?: number;
     includePageMetadata?: boolean;
+    pageContentFormat?: unknown;
   },
   debugLog: DebugLogger | undefined,
   operation: string,
@@ -156,6 +167,7 @@ async function enrichWithPageContent(
   const pcOptions = {
     timeout: pageOpts.pageContentTimeout ?? 8000,
     maxLength: pageOpts.pageContentMaxLength ?? 2000,
+    format: toPageFormat(pageOpts.pageContentFormat),
   };
 
   // Initialise the field on every returned result for predictable output.
@@ -325,6 +337,25 @@ export class DuckDuckGo implements INodeType {
               minValue: 1000,
               maxValue: 60000,
             },
+          },
+          {
+            displayName: 'Output Format',
+            name: 'pageContentFormat',
+            type: 'options',
+            default: 'text',
+            description: 'How the page text is written',
+            options: [
+              {
+                name: 'Plain Text',
+                value: 'text',
+                description: 'Only the words, without headings, links or tables',
+              },
+              {
+                name: 'Markdown',
+                value: 'markdown',
+                description: 'Keeps headings, lists, tables, code and links, which a language model can use; the text gets longer',
+              },
+            ],
           },
           {
             displayName: 'Include Page Metadata',
@@ -633,6 +664,30 @@ export class DuckDuckGo implements INodeType {
               minValue: 1000,
               maxValue: 60000,
             },
+            displayOptions: {
+              show: {
+                fetchPageContent: [true],
+              },
+            },
+          },
+          {
+            displayName: 'Output Format',
+            name: 'pageContentFormat',
+            type: 'options',
+            default: 'text',
+            description: 'How the page text is written',
+            options: [
+              {
+                name: 'Plain Text',
+                value: 'text',
+                description: 'Only the words, without headings, links or tables',
+              },
+              {
+                name: 'Markdown',
+                value: 'markdown',
+                description: 'Keeps headings, lists, tables, code and links, which a language model can use; the text gets longer',
+              },
+            ],
             displayOptions: {
               show: {
                 fetchPageContent: [true],
@@ -1182,6 +1237,30 @@ export class DuckDuckGo implements INodeType {
             },
           },
           {
+            displayName: 'Output Format',
+            name: 'pageContentFormat',
+            type: 'options',
+            default: 'text',
+            description: 'How the page text is written',
+            options: [
+              {
+                name: 'Plain Text',
+                value: 'text',
+                description: 'Only the words, without headings, links or tables',
+              },
+              {
+                name: 'Markdown',
+                value: 'markdown',
+                description: 'Keeps headings, lists, tables, code and links, which a language model can use; the text gets longer',
+              },
+            ],
+            displayOptions: {
+              show: {
+                fetchPageContent: [true],
+              },
+            },
+          },
+          {
             displayName: 'Include Page Metadata',
             name: 'includePageMetadata',
             type: 'boolean',
@@ -1441,7 +1520,11 @@ export class DuckDuckGo implements INodeType {
             pageContentMaxLength?: number;
             pageContentTimeout?: number;
             includePageMetadata?: boolean;
+            pageContentFormat?: unknown;
           };
+
+          // Before the search, so that a wrong value does not cost a request
+          if (options.fetchPageContent) readPageFormat(this.getNode(), itemIndex, options.pageContentFormat);
 
           // Enhanced query processing for better results
           let enhancedQuery = query;
@@ -1999,7 +2082,9 @@ export class DuckDuckGo implements INodeType {
             pageContentMaxLength?: number;
             pageContentTimeout?: number;
             includePageMetadata?: boolean;
+            pageContentFormat?: unknown;
           };
+          if (newsSearchOptions.fetchPageContent) readPageFormat(this.getNode(), itemIndex, newsSearchOptions.pageContentFormat);
 
           const searchOptions: SearchOptions = {
             safeSearch: getSafeSearchType(newsSearchOptions.safeSearch ?? DEFAULT_PARAMETERS.SAFE_SEARCH),
@@ -2639,6 +2724,7 @@ export class DuckDuckGo implements INodeType {
             pageContentMaxLength?: number;
             pageContentTimeout?: number;
             includePageMetadata?: boolean;
+            pageContentFormat?: unknown;
             pageContentStart?: unknown;
           };
 
@@ -2655,9 +2741,12 @@ export class DuckDuckGo implements INodeType {
             );
           }
 
+          const format = readPageFormat(this.getNode(), itemIndex, extractOptions.pageContentFormat);
+
           const pc = await fetchPageContent(url.trim(), {
             maxLength: extractOptions.pageContentMaxLength ?? 2000,
             timeout: extractOptions.pageContentTimeout ?? 8000,
+            format,
             ...(start > 0 ? { start } : {}),
           });
 
