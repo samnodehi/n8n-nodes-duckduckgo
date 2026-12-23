@@ -1,14 +1,14 @@
-# v32.22.1 — The node loads again on Node.js before 20.19
+# v32.22.1 — The node loads again on older Node.js versions
 
 **Release Date:** 2026-12-23
 
-**Update if your n8n runs on Node.js older than 20.19 and this node is missing or fails with `ERR_REQUIRE_ESM`.** On a newer Node.js, which current n8n versions require, nothing changes and there is no need to update.
+**Update if your n8n runs on Node.js before 20.19, or from 21.0 to 22.11, and this node is missing or fails with `ERR_REQUIRE_ESM`.** On other versions, among them the Node.js 24 that current n8n requires, the node loaded before and still does, so there is no need to update.
 
 ---
 
 ## What was fixed
 
-- **A fresh install could not be loaded on Node.js 18 and on 20 before 20.19.** The package let npm choose a newer version of `linkedom`, the library that reads web pages, and that version needs a package those Node.js versions cannot load. `linkedom` is now pinned to 0.18.12, the last version that works there.
+- **A fresh install could not be loaded on those Node.js versions.** The package let npm choose a newer version of `linkedom`, the library that reads web pages, and that version needs a package they cannot load. `linkedom` is now pinned to 0.18.12, the last version that works there.
 - **Correction:** the 32.20.0 notes said that `linkedom` stays on 0.18.12. That was true for our tests, not for what npm installed for you.
 
 Our checks now install the finished package the way a user does, on Node.js 18, and read a page with it.

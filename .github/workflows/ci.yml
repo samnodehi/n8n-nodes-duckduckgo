@@ -93,7 +93,9 @@ jobs:
 
       # The steps above use the versions in our lockfile; a user's npm does not.
       # So the packed archive is installed as a user would, and loaded on the
-      # oldest Node.js that package.json claims.
+      # oldest Node.js that package.json claims. n8n-workflow, which n8n brings
+      # along, is from an n8n release that ran on Node 18; the newest one has a
+      # native part that does not build there.
       - name: Set up Node.js 18
         uses: actions/setup-node@v7
         with:
@@ -106,7 +108,7 @@ jobs:
           npm pack --pack-destination "$RUNNER_TEMP/installed"
           cd "$RUNNER_TEMP/installed"
           npm init -y
-          npm install --no-audit --no-fund ./*.tgz
+          npm install --no-audit --no-fund ./*.tgz n8n-workflow@1.90.0
           node "$GITHUB_WORKSPACE/scripts/smoke-installed-package.mjs" .
 
       # The n8n 3.7.4 image runs Node 26. Kept in this job, not a second

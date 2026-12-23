@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **A fresh install could not be loaded on Node.js before 20.19** (`ERR_REQUIRE_ESM`, reproduced on 18.0, 18.20 and 20.18). The package asked for `linkedom ^0.18.0`, and npm chose 0.18.13 or later, which needs an ESM-only package that those versions cannot load. Our lockfile held 0.18.12, so every test passed. `linkedom` is now pinned to exactly 0.18.12. The 32.20.0 entry said that it stays on 0.18.12; for users that was not so.
+- **A fresh install could not be loaded on Node.js before 20.19, or from 21.0 to 22.11** (`ERR_REQUIRE_ESM`, reproduced on 18.0, 18.20, 20.18 and 22.11). The package asked for `linkedom ^0.18.0`, and npm chose 0.18.13 or later, which needs an ESM-only package that those versions cannot load. Our lockfile held 0.18.12, so every test passed. `linkedom` is now pinned to exactly 0.18.12. The 32.20.0 entry said that it stays on 0.18.12; for users that was not so. `npm audit` lists advisories against the libraries under `linkedom`, with this version (5 entries) as with 0.18.15 (3). They concern slow or failing work on hostile documents and selectors; the selectors are fixed in our code, and pages are read in a worker with a time limit of 10 seconds.
 
 ### Changed
 

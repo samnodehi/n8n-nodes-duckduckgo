@@ -3,7 +3,7 @@
  *
  * The tests run against the versions in our lockfile, but a user's npm ignores
  * that file and picks the newest version each range allows. From linkedom
- * 0.18.13 on, that gave a package that could not be loaded before Node 20.19
+ * 0.18.13 on, that gave a package that could not be loaded on Node 18 or 20.18
  * while every test passed. So CI packs the package, installs the archive in an
  * empty folder and runs this there, on the oldest Node.js that package.json
  * claims:
