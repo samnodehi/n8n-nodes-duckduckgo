@@ -23,10 +23,60 @@ export interface PageMeta {
   language?: string;
 }
 
-/** Only this much is searched for JSON-LD, which can also sit in the body. */
-const JSON_LD_SEARCH = 500_000;
+/** Only this much of a page is searched for its head and for JSON-LD, which can also sit in the body. */
+const SEARCH_LIMIT = 500_000;
 
-const isAddress = (text: string) => /^https?:\/\//i.test(text);
+const HEAD_ELEMENTS = new Set(['html', 'head', 'title', 'meta', 'link', 'base']);
+/** Elements whose content is not markup of the head: what looks like a tag in a script is text. */
+const SKIPPED_ELEMENTS = new Set(['script', 'style', 'noscript', 'template']);
+
+/**
+ * The head of a page without its comments and scripts. HTML allows leaving out
+ * </head> and <body>; the head then ends at the first element that cannot be in one.
+ */
+export function headOf(html: string): string {
+  const page = html.slice(0, SEARCH_LIMIT);
+  // ASCII only: toLowerCase can change the length of a text
+  const lower = page.replace(/[A-Z]+/g, (s) => s.toLowerCase());
+  const tags = /<!--|<(\/?[a-z][a-z0-9-]*)/g;
+  let head = '';
+  let from = 0;
+  let implied: string | undefined;
+  for (let match = tags.exec(lower); match; match = tags.exec(lower)) {
+    const [text, tag] = match;
+    const name = tag ?? '';
+    if (name === '/head' || name === 'body') return head + page.slice(from, match.index);
+    if (text === '<!--' || SKIPPED_ELEMENTS.has(name) || name === 'title') {
+      const close = text === '<!--' ? '-->' : `</${name}`;
+      const end = lower.indexOf(close, match.index + text.length);
+      if (end === -1) return implied ?? head + page.slice(from, match.index);
+      if (name !== 'title') {
+        head += page.slice(from, match.index);
+        from = text === '<!--' ? end + close.length : Math.max(end, lower.indexOf('>', end) + 1);
+      }
+      tags.lastIndex = end + close.length;
+    } else if (implied === undefined && !HEAD_ELEMENTS.has(name.replace('/', ''))) {
+      implied = head + page.slice(from, match.index);
+    }
+  }
+  return implied ?? head + page.slice(from);
+}
+
+/** The text of each JSON-LD script. A search per step and not one expression, which hostile markup makes quadratic. */
+function jsonLdTexts(html: string): string[] {
+  const page = html.slice(0, SEARCH_LIMIT);
+  const texts: string[] = [];
+  const open = /<script\b[^<>]*>/gi;
+  for (let match = open.exec(page); match; match = open.exec(page)) {
+    const close = /<\/script/gi;
+    close.lastIndex = open.lastIndex;
+    const end = close.exec(page);
+    if (!end) break;
+    if (/\bapplication\/ld\+json\b/i.test(match[0])) texts.push(page.slice(open.lastIndex, end.index));
+    open.lastIndex = close.lastIndex;
+  }
+  return texts;
+}
 
 /**
  * The objects a page describes itself with. Nested ones are left out: they
@@ -34,8 +84,7 @@ const isAddress = (text: string) => /^https?:\/\//i.test(text);
  */
 function jsonLdNodes(html: string): Array<Record<string, any>> {
   const nodes: Array<Record<string, any>> = [];
-  const scripts = html.slice(0, JSON_LD_SEARCH).matchAll(/<script\b[^>]*\bapplication\/ld\+json\b[^>]*>([\s\S]*?)<\/script>/gi);
-  for (const [, json] of scripts) {
+  for (const json of jsonLdTexts(html)) {
     try {
       const data = JSON.parse(json);
       for (const entry of Array.isArray(data) ? data : [data]) {
@@ -57,8 +106,8 @@ function agreed(values: unknown[]): string | undefined {
 /** Never throws; fields the page does not declare are absent. */
 export function readPageMeta(html: string): PageMeta {
   try {
-    const headEnd = html.search(/<\/head\s*>|<body\b/i);
-    const { document } = parseHTML(`<!doctype html><html>${html.slice(0, headEnd === -1 ? 0 : headEnd).replace(/^[\s\S]*?<html\b[^>]*>/i, '')}</head><body></body></html>`) as any;
+    const head = headOf(html).replace(/<!doctype\b[^<>]*>|<\/?(?:html|head)\b[^<>]*>/gi, '');
+    const { document } = parseHTML(`<!doctype html><html><head>${head}</head><body></body></html>`) as any;
 
     const declared = new Map<string, string>();
     for (const tag of document.querySelectorAll('meta')) {
@@ -69,12 +118,17 @@ export function readPageMeta(html: string): PageMeta {
     const first = (...names: string[]) => names.map((name) => declared.get(name)).find((value) => value !== undefined);
 
     const nodes = jsonLdNodes(html);
-    const authors = nodes.flatMap((node) => (Array.isArray(node.author) ? node.author : [node.author])).map((a) => (typeof a === 'string' ? a : a?.name));
-    const author = first('author', 'article:author', 'parsely-author', 'dc.creator') ?? agreed(authors);
+    // An author can be given as the address of a profile, which is not a name
+    const isName = (text: unknown): text is string => typeof text === 'string' && text.trim() !== '' && !/^https?:\/\//i.test(text.trim());
+    const authors = nodes.map((node) =>
+      (Array.isArray(node.author) ? node.author : [node.author]).map((a: any) => (typeof a === 'string' ? a : a?.name)).filter(isName).join(', '),
+    );
+    const author =
+      ['author', 'article:author', 'parsely-author', 'dc.creator'].map((name) => declared.get(name)).find(isName) ?? agreed(authors);
 
     const meta: PageMeta = {
       title: first('og:title', 'twitter:title') ?? String(document.querySelector('title')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
-      author: author && !isAddress(author) ? author : undefined,
+      author,
       excerpt: first('description', 'og:description', 'twitter:description'),
       published:
         first('article:published_time', 'datepublished', 'parsely-pub-date', 'citation_publication_date', 'dc.date', 'date') ??

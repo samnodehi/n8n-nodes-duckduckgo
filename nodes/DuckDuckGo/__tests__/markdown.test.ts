@@ -11,9 +11,36 @@ const mockedAxios = axios as jest.Mocked<typeof axios>;
 describe('htmlToMarkdown', () => {
   it.each([
     ['headings and emphasis', '<h2>One</h2><p>a <b>b</b> <i>c</i></p>', '## One\n\na **b** _c_'],
-    ['a table without a header row', '<table><tr><td>a</td><td>b</td></tr></table>', '|     |     |\n| --- | --- |\n| a   | b   |'],
+    ['a table without a header row', '<table><tr><td>a</td><td>b</td></tr></table>', '|  |  |\n| --- | --- |\n| a | b |'],
     ['code with its language', '<pre><code class="language-js">if (a &lt; b) {\n\n  x\n}</code></pre>', '```js\nif (a < b) {\n\n  x\n}\n```'],
     ['a bare <pre>', '<pre># not a heading\n  ```</pre>', '````\n# not a heading\n  ```\n````'],
+    ['code with <br> and spans', '<div class="highlight-source-sh"><pre><span>a</span><br><span>b</span></pre></div>', '```sh\na\nb\n```'],
+    ['code with an element for each line', '<pre><code><div>a</div><div>  b</div></code></pre>', '```\na\n  b\n```'],
+    ['code with text after it', '<pre><code>$ cmd</code> output\nmore</pre>', '```\n$ cmd output\nmore\n```'],
+    [
+      'links and pictures in a cell with a list',
+      '<table><tr><td>a</td><td><ul><li><a href="https://e.com/x">x</a></li></ul><img src="data:image/png;base64,AAAA"></td></tr></table>',
+      '|  |  |\n| --- | --- |\n| a | -   [x](https://e.com/x) |',
+    ],
+    ['a title over all columns', '<table><tr><th colspan="2">T</th></tr><tr><th>a</th><td>b</td></tr></table>', '| T |  |\n| --- | --- |\n| a | b |'],
+    [
+      'lists, links and bars in cells',
+      '<table><caption>Plans</caption><tr><th>Plan</th><th>Has</th></tr><tr><td><p>Pro</p></td><td><ul><li>a|b</li><li>c</li></ul></td></tr></table>',
+      'Plans\n\n| Plan | Has |\n| --- | --- |\n| Pro | -   a\\|b<br>-   c |',
+    ],
+    [
+      'cells over several rows and columns',
+      '<table><thead><tr><th>A</th><th colspan="2">B</th></tr></thead><tbody><tr><td rowspan="2">x</td><td>1</td><td>2</td></tr><tr><td>3</td></tr></tbody></table>',
+      '| A | B |  |\n| --- | --- | --- |\n| x | 1 | 2 |\n| x | 3 |  |',
+    ],
+    [
+      'a layout table around a data table',
+      '<table><tr><td><h2>Title</h2></td><td><table><tr><td>a</td><td>b</td></tr></table></td></tr></table>',
+      '## Title\n\n|  |  |\n| --- | --- |\n| a | b |',
+    ],
+    ['a table with one column', '<table><tr><td>one</td></tr><tr><td>two</td></tr></table>', 'one\n\ntwo'],
+    ['line numbers beside code', '<table><tr><td><pre>1</pre></td><td><pre>x()</pre></td></tr></table>', '```\n1\n```\n\n```\nx()\n```'],
+    ['an absurd span', '<table><tr><td colspan="99999999" rowspan="99999999">a</td></tr></table>', `|${'  |'.repeat(30)}\n|${' --- |'.repeat(30)}\n| a |${'  |'.repeat(29)}`],
     ['text that looks like markup', '<p>1. a_b_c *d*</p>', '1\\. a\\_b\\_c \\*d\\*'],
     ['pictures', '<p>a<img src="data:image/png;base64,AAAA" alt="x"> b</p><p><a href="/big"><img src="x"></a></p>', 'a b'],
   ])('%s', (_name, html, markdown) => {
@@ -49,7 +76,7 @@ describe('Markdown of a page', () => {
 
     expect(content).toContain('## Prices');
     expect(content).toContain('[More](https://example.com/a/more)');
-    expect(content).toMatch(/\| Plan +\| Price +\|\n\| -+ \| -+ \|\n\| Pro +\| 5 +\|/);
+    expect(content).toContain('| Plan | Price |\n| --- | --- |\n| Pro | 5 |');
     expect(content).toContain('```py\nfor x in y:\n    z()\n```');
     expect(content).not.toContain('Menu');
     expect(meta?.title).toBe('T');
@@ -60,6 +87,12 @@ describe('Markdown of a page', () => {
     expect(extractFromHtml(html, 0, { format: 'markdown', url: 'https://example.com/a' }).content).toBe(
       '# Status\n\n-   All good\n\nSee the [log](https://example.com/docs/x).',
     );
+  });
+
+  it('does not take a <base> in a comment or a script for the address', () => {
+    const html = `<html><head><!-- <base href="https://old.example/"> --><script>x = '<base href="https://old.example/">'</script></head>
+      <body><p>See <a href="p">it</a>.</p></body></html>`;
+    expect(extractFromHtml(html, 0, { format: 'markdown', url: 'https://example.com/a/' }).content).toBe('See [it](https://example.com/a/p).');
   });
 
   it('leaves plain text as it was', () => {

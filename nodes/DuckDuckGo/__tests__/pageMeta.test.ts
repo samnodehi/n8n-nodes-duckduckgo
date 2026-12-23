@@ -50,6 +50,31 @@ describe('readPageMeta', () => {
     expect(readPageMeta('<head><meta property="article:author" content="https://facebook.com/someone"></head>')).toEqual({});
   });
 
+  it('takes the name from another place when one gives an address', () => {
+    const profile = '<meta property="article:author" content="https://facebook.com/someone">';
+    expect(readPageMeta(`<head>${profile}${ld({ author: [{ name: 'Jane' }, { name: 'Joe' }] })}</head>`)).toEqual({ author: 'Jane, Joe' });
+  });
+
+  it('reads a page that leaves out <head> and <body>', () => {
+    expect(readPageMeta('<!doctype html><meta charset="utf-8"><title>T</title><meta name="author" content="A"><p>x</p><svg><title>Icon</title></svg>')).toEqual({
+      title: 'T',
+      author: 'A',
+    });
+  });
+
+  it('is not misled by tags inside scripts, comments and titles', () => {
+    expect(
+      readPageMeta(`<html><head><script>var a = "<body></head>"</script><!--[if IE]><body><![endif]--><title>The <body> tag</title>
+        <meta property="og:site_name" content="S"></head><body><meta name="author" content="A comment"></body></html>`),
+    ).toEqual({ title: 'The <body> tag', siteName: 'S' });
+  });
+
+  it.each(['<script ', '<script type="application/ld+json">', '<!--', '<title>', '<base ', '<html '])('stays fast on a row of %s', (tag) => {
+    const began = Date.now();
+    readPageMeta(tag.repeat(40000));
+    expect(Date.now() - began).toBeLessThan(3000);
+  });
+
   it.each(['', '<p>no head</p>', '<html><head><meta><meta name=""></head>', ld(null), ld('[1, "x", null]')])('finds nothing in %j', (html) => {
     expect(readPageMeta(html)).toEqual({});
   });

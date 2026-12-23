@@ -11,6 +11,7 @@ describe('buildDateRange', () => {
     ['a Date', new Date('2019-03-01T00:00:00Z'), ' 2019-03-31 ', '2019-03-01..2019-03-31'],
     ['no end, which is today', '2026-01-01', '', '2026-01-01..2026-05-06'],
     ['a missing end', '2026-01-01', undefined, '2026-01-01..2026-05-06'],
+    ['today, where the day has begun before UTC', '2026-05-07T00:00:00.000+03:30', '', '2026-05-07..2026-05-07'],
     ['a leap day', '2024-02-29', '2024-03-01', '2024-02-29..2024-03-01'],
   ])('%s', (_name, from, to, range) => {
     expect(buildDateRange(from, to, NOW)).toBe(range);

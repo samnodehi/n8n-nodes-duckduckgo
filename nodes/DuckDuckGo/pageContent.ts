@@ -21,7 +21,7 @@ import { Readability } from '@mozilla/readability';
 import { parseHTML } from 'linkedom';
 import { BROWSER_USER_AGENT } from './constants';
 import { htmlToMarkdown } from './markdown';
-import { PageMeta, readPageMeta } from './pageMeta';
+import { headOf, PageMeta, readPageMeta } from './pageMeta';
 import { decodeBody } from './textDecoding';
 import { createGuardedLookup, getUrlBlockReason, isBlockedHost } from './urlGuard';
 
@@ -376,7 +376,7 @@ export interface PageOptions {
 
 /** The address relative links of a page start from: its <base>, or its own address. */
 function baseAddress(html: string, url: string | undefined): string | undefined {
-  const base = html.slice(0, 20000).match(/<base\b[^>]*?\shref\s*=\s*["']?([^"'\s>]+)/i)?.[1];
+  const base = headOf(html).match(/<base\b[^<>]*?\shref\s*=\s*["']?([^"'\s<>]+)/i)?.[1];
   if (!base) return url;
   try {
     return new URL(decodeEntities(base), url).href;
@@ -392,9 +392,10 @@ function baseAddress(html: string, url: string | undefined): string | undefined 
  */
 export function extractFromHtml(html: string, maxLength: number, options: PageOptions = {}): ExtractedText {
   const { start = 0, url } = options;
+  const base = options.format === 'markdown' ? baseAddress(html, url) : undefined;
   const toMarkdown = (fragment: string): string => {
     try {
-      return htmlToMarkdown(fragment, baseAddress(html, url));
+      return htmlToMarkdown(fragment, base);
     } catch {
       // The converter recurses and can run out of stack on very deep nesting; the words are better than an error
       return htmlFragmentToText(fragment);

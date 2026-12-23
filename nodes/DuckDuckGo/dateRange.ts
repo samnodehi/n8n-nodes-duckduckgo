@@ -37,7 +37,15 @@ export function buildDateRange(from: unknown, to: unknown, now: Date = new Date(
     return day;
   };
   const first = read('From Date', from);
-  const last = isEmpty(to) ? now.toISOString().slice(0, 10) : read('To Date', to);
+  let last: string;
+  if (isEmpty(to)) {
+    last = now.toISOString().slice(0, 10);
+    // East of Greenwich the new day begins before it does in UTC: "from today" must work then too
+    const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    if (first === tomorrow) last = first;
+  } else {
+    last = read('To Date', to);
+  }
   if (first > last) {
     throw new Error(`From Date ${first} is after To Date ${last}`);
   }
