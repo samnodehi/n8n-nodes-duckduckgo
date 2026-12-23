@@ -1,0 +1,37 @@
+/**
+ * Load the installed package and read a page with it.
+ *
+ * The tests run against the versions in our lockfile, but a user's npm ignores
+ * that file and picks the newest version each range allows. From linkedom
+ * 0.18.13 on, that gave a package that could not be loaded before Node 20.19
+ * while every test passed. So CI packs the package, installs the archive in an
+ * empty folder and runs this there, on the oldest Node.js that package.json
+ * claims:
+ *
+ *     node scripts/smoke-installed-package.mjs <folder with node_modules>
+ *
+ * `.mjs` for the same reason as check-package-contents.mjs.
+ */
+
+import assert from 'node:assert';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const require = createRequire(path.resolve(process.argv[2] ?? '.', 'index.js'));
+const root = 'n8n-nodes-duckduckgo-search';
+
+const { DuckDuckGo } = require(`${root}/dist/nodes/DuckDuckGo/DuckDuckGo.node.js`);
+assert.strictEqual(new DuckDuckGo().description.name, 'duckDuckGo');
+
+const { runExtraction } = require(`${root}/dist/nodes/DuckDuckGo/pageContent.js`);
+const text = 'A paragraph that is long enough for the page to be read as an article about one topic. '.repeat(5);
+const html = `<html><head><title>T</title></head><body><article><h2>Part</h2><p>${text}</p><p>${text}</p><ul><li>one</li></ul></article></body></html>`;
+
+for (const [format, expected] of [['text', 'Part'], ['markdown', '## Part']]) {
+  const { content, error } = await runExtraction(html, 0, { format, url: 'https://example.com/' });
+  assert.strictEqual(error, undefined);
+  assert.ok(content.includes(expected) && content.includes('A paragraph'), `unexpected ${format}: ${content.slice(0, 200)}`);
+}
+
+const { version } = require(`${root}/package.json`);
+console.log(`Installed package OK — ${root}@${version} on Node ${process.version}, linkedom ${require('linkedom/package.json').version}`);
