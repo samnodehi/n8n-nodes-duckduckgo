@@ -69,6 +69,25 @@ What that order buys, and what it refuses:
   every push, and **the release workflow runs it again after its own build and
   before publishing** — a tag can be pushed before CI finishes, or at a commit
   whose CI failed, and an npm version cannot be taken back.
+- **An update inside a running n8n is tried before publishing.** n8n replaces
+  the package folder without a restart, and Node.js remembers every
+  `package.json` it has read, so a release can install well and still fail as an
+  update, as 32.22.1 did. `scripts/check-in-place-update.mjs` loads several
+  older releases, installed as npm resolved them at the time, and the newest one
+  on npm; it swaps in the packed archive in the same process and reads a page.
+  CI runs it on every push and the release workflow runs it before `npm publish`.
+- **`linkedom` ships inside the package**, as `dist/vendor/linkedom.js`, written
+  by `scripts/bundle-libraries.mjs` during `npm run build`. npm does not update
+  it for users: a fix in it, or in a library under it, needs a release of this
+  package. It counts as a development dependency here, so `npm audit
+  --omit=dev` leaves it out and GitHub marks its alerts as development only,
+  although users run it.
+
+  The other libraries stay normal dependencies on purpose, so that a new
+  installation gets their fixes without a release. The same failure can appear
+  when the folders under one of them change. The update check fails then: add
+  that library to `LIBRARIES` in the script, and move it to `devDependencies`
+  with an exact version.
 - **Publishing is skipped when the version already exists on npm**, so a rerun
   after a failure later in the job can still reach the release step. npm refuses
   to republish a version, which would otherwise make every rerun fail.
