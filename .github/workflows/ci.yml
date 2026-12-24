@@ -91,6 +91,13 @@ jobs:
       - name: Check what would be published
         run: npm run check-package | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # An update inside a running n8n can fail where a fresh install works.
+      - name: Update from older releases in one process
+        timeout-minutes: 5
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          node scripts/check-in-place-update.mjs "$RUNNER_TEMP"/n8n-nodes-duckduckgo-search-*.tgz
+
       # The steps above use the versions in our lockfile; a user's npm does not.
       # So the packed archive is installed as a user would, and loaded on the
       # oldest Node.js that package.json claims. n8n-workflow, which n8n brings
@@ -124,6 +131,7 @@ jobs:
         run: |
           npm ci
           npm run build
+          node scripts/check-in-place-update.mjs "$RUNNER_TEMP"/n8n-nodes-duckduckgo-search-*.tgz
           npm test
 
   # npm publish and the GitHub Release are both handled by release.yml on a v*

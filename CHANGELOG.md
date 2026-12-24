@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [32.22.2] - 2026-12-24
+
+### Fixed
+
+- **Updating the node inside a running n8n failed with "The specified package could not be loaded".** Reproduced for updates to 32.22.1 from 32.12.2, 32.15.3, 32.19.2, 32.20.0, 32.21.0 and 32.22.0. n8n replaces the package while it runs, and Node.js keeps every `package.json` it has read until the process ends. 32.22.1 went back to `linkedom` 0.18.12, whose own libraries sit in other folders than those of 0.18.13 and later, so Node.js looked for a file that was no longer there. A fresh install was not affected. `linkedom` 0.18.12 and the libraries under it are now one file inside the package (`dist/vendor/linkedom.js`, licences in `dist/THIRD_PARTY_LICENSES.txt`), so their place cannot change between versions. An update from any of these releases works without a restart, also after a failed update to 32.22.1. Going back to 32.22.1 or earlier may still need a restart of n8n.
+
+### Changed
+
+- `linkedom` is no longer a dependency that npm installs, so `npm audit` in your installation does not list it. The bundled version is the one 32.22.1 pinned, with the advisories named in that entry.
+- CI and the release workflow update the package from older releases, among them 32.22.1 and the newest one on npm, inside one Node.js process, with n8n's own install steps, and read a page afterwards (`scripts/check-in-place-update.mjs`). A release that fails this is not published.
+
 ### Documentation
 
 - The README names the oldest n8n version: 1.93.0 to install from the interface, 1.85 to 1.92 with a command by hand, and none before that. Measured by installing and running 32.22.1 in a selection of n8n's Docker images between 1.80.0 and 3.7.4.

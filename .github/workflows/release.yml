@@ -149,6 +149,14 @@ jobs:
       - name: Check what would be published
         run: npm pack --dry-run --json | node scripts/check-package-contents.mjs
 
+      # Repeated here for the same reason: 32.22.1 installed well and could not
+      # be updated to, which only this shows.
+      - name: Update from older releases in one process
+        timeout-minutes: 5
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          node scripts/check-in-place-update.mjs "$RUNNER_TEMP"/n8n-nodes-duckduckgo-search-*.tgz
+
       # No token: the trusted publisher registered on npm authenticates this
       # workflow over OIDC, using a short-lived credential nothing has to store
       # or rotate. The id-token permission above is what makes that possible.

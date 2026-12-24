@@ -44,6 +44,9 @@ const REQUIRED = [
   // Extraction runs in this worker; without it pages are parsed with no time limit.
   'dist/nodes/DuckDuckGo/extractWorker.js',
   'dist/nodes/index.js',
+  // Libraries that are part of the package, and the licences they come with.
+  'dist/vendor/linkedom.js',
+  'dist/THIRD_PARTY_LICENSES.txt',
 ];
 
 const readStdin = async () => {

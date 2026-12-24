@@ -1,3 +1,24 @@
+# v32.22.2 — Updating the node works again
+
+**Release Date:** 2026-12-24
+
+**Update to this version if "Update" ended with "The specified package could not be loaded", or if you have not updated yet.** Nothing else about the node changes.
+
+---
+
+## What was fixed
+
+- **Updating to 32.22.1 inside a running n8n failed** from most versions of the last months. n8n keeps running while it replaces the node, and Node.js still remembered where the previous version kept some of its files. A fresh install worked. The library concerned, `linkedom`, is now part of the package itself, so there is nothing left to look for in the wrong place.
+
+## If the update to 32.22.1 failed
+
+- **The node is still listed:** choose Update again; it now goes to 32.22.2. No restart is needed.
+- **The node is gone:** older versions of n8n delete a node whose update fails. Uninstall it if it is still listed, restart n8n to be safe, and install it again.
+
+Our checks now also update the finished package from several older releases inside one running process before anything is published.
+
+---
+
 # v32.22.1 — The node loads again on older Node.js versions
 
 **Release Date:** 2026-12-23

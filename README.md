@@ -956,6 +956,10 @@ DuckDuckGo may have changed its HTML page structure. This means the node's resul
 
 The primary search path failed and the fallback HTML path was used. Results are real but may have less metadata (e.g. no relative time or thumbnail). If high-quality metadata is critical, retry or filter on `isFallback: false`.
 
+### Updating the node fails with "The specified package could not be loaded"
+
+Updating to 32.22.1 inside a running n8n failed from most earlier versions. Update to 32.22.2 or later instead. If the node disappeared after the failed update, uninstall it if it is still listed, restart n8n to be safe, and install it again.
+
 ### Configuration errors
 
 - Verify the query field is not empty
@@ -1104,7 +1108,7 @@ This is an open-source project. Contributions are welcome:
 
 ## 📄 License
 
-MIT License — see the [LICENSE](LICENSE.md) file for details.
+MIT License — see the [LICENSE](LICENSE.md) file for details. The libraries inside the package keep their own licences, listed in `dist/THIRD_PARTY_LICENSES.txt` of the installed package.
 
 ---
 
