@@ -98,9 +98,11 @@ What that order buys, and what it refuses:
 
   `overrides` in `package.json` lifts `domutils` to 4.1 or later under
   linkedom, because linkedom's `htmlparser2` 10 still asks for version 3, which
-  has open advisories. Remove it once linkedom uses `htmlparser2` 12. When an
-  update of linkedom brings another package that ships only ES modules, add its
-  name to `transformIgnorePatterns` in `jest.config.js`.
+  has open advisories. It is written for `htmlparser2`, not for linkedom: npm 10,
+  which CI uses, does not apply it to linkedom's shared copy, and `npm ci` then
+  fails although npm 11 accepts it. Remove it once linkedom uses `htmlparser2`
+  12. When an update of linkedom brings another package that ships only ES
+  modules, add its name to `transformIgnorePatterns` in `jest.config.js`.
 - **Publishing is skipped when the version already exists on npm**, so a rerun
   after a failure later in the job can still reach the release step. npm refuses
   to republish a version, which would otherwise make every rerun fail.
