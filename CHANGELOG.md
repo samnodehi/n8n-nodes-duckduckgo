@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **The bundled `linkedom`, which reads the pages, is now 0.18.15, with `css-what` 8.1.0 and `domutils` 4.1.2 under it.** The versions before had published advisories, most of them about deeply nested documents and selectors that crash the parser or take very long. The node reads each page in a separate thread and stops it at a time limit, so the effect on a workflow was small. The text and Markdown of 23 real pages are the same as with 32.22.3.
+
+### Changed
+
+- Tests load the packages under `linkedom` that ship only as ES modules through a small transform (`scripts/jest-esm-transform.js`). Users do not meet these modules: the package holds a bundle that also runs on Node.js 18.
+
 ---
 
 ## [32.22.3] - 2026-12-24
