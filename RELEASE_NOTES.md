@@ -1,3 +1,19 @@
+# v32.22.3 — All libraries are part of the package
+
+**Release Date:** 2026-12-24
+
+**Nothing about how the node works changes.** This version keeps the Update button of n8n working in the future.
+
+---
+
+## What changed
+
+- **npm no longer installs any library beside the node.** 32.22.2 put `linkedom`, the library that broke the update to 32.22.1, into the package. The others (axios, `html-entities`, `turndown` and Readability) are now inside as well. Until now npm chose their versions again at every update, so a new version of one could have broken updates in the same way. That has not happened to anyone we know of; we found it by trying it.
+- **The libraries are the newest versions that npm would have installed**, with one exception as before: `linkedom` stays on 0.18.12. Their licences are in `dist/THIRD_PARTY_LICENSES.txt`.
+- **Security fixes in these libraries now reach you with an update of this node**, and `npm audit` in your installation no longer lists them.
+
+---
+
 # v32.22.2 — Updating the node works again
 
 **Release Date:** 2026-12-24

@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [32.22.3] - 2026-12-24
+
 ### Changed
 
 - **All libraries are now part of the package, and npm installs no library beside it.** 32.22.2 did this for `linkedom` only. axios, `html-entities`, `turndown` and Readability, and the libraries under them, were still installed by npm, which picks their versions again at every update, so a new version of one could have made updates inside a running n8n fail as 32.22.1 did. It has not happened. It was reproduced by giving axios a newer `https-proxy-agent`: the update from 32.22.2 then fails with a file that is no longer there.
