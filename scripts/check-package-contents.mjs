@@ -45,7 +45,11 @@ const REQUIRED = [
   'dist/nodes/DuckDuckGo/extractWorker.js',
   'dist/nodes/index.js',
   // Libraries that are part of the package, and the licences they come with.
+  'dist/vendor/axios.js',
+  'dist/vendor/html-entities.js',
   'dist/vendor/linkedom.js',
+  'dist/vendor/readability.js',
+  'dist/vendor/turndown.js',
   'dist/THIRD_PARTY_LICENSES.txt',
 ];
 

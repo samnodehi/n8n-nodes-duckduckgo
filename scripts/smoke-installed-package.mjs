@@ -2,8 +2,8 @@
  * Load the installed package and read a page with it.
  *
  * The tests run against the versions in our lockfile, but a user's npm ignores
- * that file and picks the newest version each range allows. Before linkedom was
- * bundled, that gave a package that could not be loaded on Node 18 or 20.18
+ * that file and picks the newest version each range allows. Before the libraries
+ * were bundled, that gave a package that could not be loaded on Node 18 or 20.18
  * while every test passed. So CI packs the package, installs the archive in an
  * empty folder and runs this there, on the oldest Node.js that package.json
  * claims:

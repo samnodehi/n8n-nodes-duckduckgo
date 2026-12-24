@@ -936,7 +936,7 @@ DuckDuckGo answered the request with HTTP 429 or 403 (see [Rate limit and refusa
 
 The node has no proxy option. Its search requests are made with axios, which reads the standard proxy environment variables of the n8n process, so a proxy is set where n8n starts (for example `-e HTTPS_PROXY=http://proxy.example:3128` for a container) and applies to every node of that n8n, not to this one alone. A proxy changes the IP address DuckDuckGo sees, which is the address a [bot-detection block](#bot-detection-challenge-rate-limiting) is tied to; a proxy that many people share is blocked sooner, not later.
 
-What was checked (a local test against a loopback HTTP proxy, with axios 1.20.0 and again with 1.22.0, the oldest version the package now accepts; no request reached DuckDuckGo):
+What was checked (a local test against a loopback HTTP proxy, with axios 1.20.0, 1.22.0 and the 1.23.0 that is part of the package; no request reached DuckDuckGo):
 
 | Environment | Request to an `https://` address |
 |---|---|
