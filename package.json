@@ -82,7 +82,7 @@
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
     "axios": "^1.22.0",
-    "html-entities": "^2.6.0",
+    "html-entities": "^2.6.1",
     "turndown": "^7.2.5"
   },
   "peerDependencies": {
