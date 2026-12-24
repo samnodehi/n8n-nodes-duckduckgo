@@ -40,24 +40,6 @@ const LIBRARIES = {
  */
 const OPTIONAL = ['canvas', 'supports-color'];
 
-/** Packages that name their licence in package.json but ship no text of it. */
-const LICENCE_TEXTS = {
-  // https://github.com/fb55/boolbase/blob/master/LICENSE
-  boolbase: `Copyright (c) 2014-2015, Felix Boehm <me@feedic.com>
-
-Permission to use, copy, modify, and/or distribute this software for any
-purpose with or without fee is hereby granted, provided that the above
-copyright notice and this permission notice appear in all copies.
-
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
-WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
-MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
-ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
-WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
-ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
-OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.`,
-};
-
 const root = fileURLToPath(new URL('..', import.meta.url));
 const dist = path.join(root, 'dist');
 const vendor = path.join(dist, 'vendor');
@@ -173,11 +155,13 @@ const notices = [...packages]
       .readdirSync(path.join(root, folder))
       .filter((file) => /^(licen[cs]e|notice|copying)/i.test(file))
       .map((file) => fs.readFileSync(path.join(root, folder, file), 'utf8').trim());
-    const text = texts.join('\n\n') || LICENCE_TEXTS[name] || licenceInReadme(folder);
+    const text = texts.join('\n\n') || licenceInReadme(folder);
     if (!text) fail(`${name}@${version} has no licence text`);
     return { title: `${name}@${version} (${license})`, text: [text, ...comments].join('\n\n') };
   })
-  .sort((a, b) => (a.title < b.title ? -1 : 1));
+  .sort((a, b) => (a.title < b.title ? -1 : 1))
+  // npm can install one version in several folders
+  .filter((n, i, all) => n.title !== all[i - 1]?.title || n.text !== all[i - 1].text);
 
 const rule = '-'.repeat(80);
 fs.writeFileSync(

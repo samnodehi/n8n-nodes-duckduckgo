@@ -21,6 +21,11 @@ module.exports = {
     '^.+\\.tsx?$': ['ts-jest', {
       tsconfig: 'tsconfig.json',
     }],
+    '^.+\\.js$': './scripts/jest-esm-transform.js',
   },
+  // Packages under linkedom that ship ES modules only.
+  transformIgnorePatterns: [
+    '/node_modules/(?!(boolbase|css-select|css-what|cssomnom|dom-serializer|domelementtype|domhandler|domutils|entities|nth-check)/)',
+  ],
   setupFilesAfterEnv: ['./nodes/DuckDuckGo/__tests__/jest.setup.ts']
 };
