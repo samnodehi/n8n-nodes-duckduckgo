@@ -15,8 +15,8 @@
  * later: some of them hold linkedom 0.18.13 or later, which cannot be loaded
  * before it.
  *
- * When this fails, a library that npm installs beside the node has moved.
- * Bundle it as well (bundle-libraries.mjs).
+ * All libraries are bundled (bundle-libraries.mjs), so nothing beside the node
+ * can move. This guards that, and whatever else a running n8n remembers.
  */
 
 import { execFile } from 'node:child_process';
@@ -38,6 +38,7 @@ const INSTALLED = [
   { version: '32.19.2', before: '2026-11-05' }, // linkedom 0.18.15
   { version: '32.22.0', before: '2026-12-24' }, // the same, with turndown
   { version: '32.22.1', before: '2026-12-24' }, // linkedom 0.18.12 again
+  { version: '32.22.2', before: '2026-12-25' }, // linkedom bundled, the others not
   { version: 'latest' },
 ];
 

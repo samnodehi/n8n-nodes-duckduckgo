@@ -1,5 +1,6 @@
 /**
- * Put linkedom inside the package. Runs after tsc, as part of `npm run build`.
+ * Put the libraries inside the package. Runs after tsc, as part of
+ * `npm run build`.
  *
  * n8n updates a community node while it is running: it replaces the package
  * folder and clears the module cache. Node.js also remembers every package.json
@@ -11,9 +12,10 @@
  * install that had linkedom 0.18.13 or later, whose tree is laid out
  * differently.
  *
- * So a library listed below becomes one file in dist/vendor, and the compiled
- * code asks for that file by its path. It is a development dependency with an
- * exact version: a new version of it reaches users only with a release.
+ * So each library becomes one file in dist/vendor, the compiled code asks for
+ * that file by its path, and npm has nothing to install beside the node. The
+ * libraries are development dependencies with an exact version: a new version
+ * of one reaches users only with a release.
  *
  * `.mjs` for the same reason as check-package-contents.mjs.
  */
@@ -24,10 +26,19 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
-const LIBRARIES = { linkedom: 'linkedom.js' };
+const LIBRARIES = {
+  '@mozilla/readability': 'readability.js',
+  axios: 'axios.js',
+  'html-entities': 'html-entities.js',
+  linkedom: 'linkedom.js',
+  turndown: 'turndown.js',
+};
 
-/** Required inside a try block by linkedom, which works without it. */
-const OPTIONAL = ['canvas'];
+/**
+ * Required inside a try block by a library that works without it: canvas by
+ * linkedom, supports-color by debug (under axios).
+ */
+const OPTIONAL = ['canvas', 'supports-color'];
 
 /** Packages that name their licence in package.json but ship no text of it. */
 const LICENCE_TEXTS = {
@@ -59,10 +70,13 @@ const fail = (message) => {
 const isBuiltin = (name) => name.startsWith('node:') || builtinModules.includes(name);
 
 /** What the compiled code may ask for by name. */
-const PROVIDED = [...Object.keys(manifest.dependencies), ...Object.keys(manifest.peerDependencies)];
+const PROVIDED = Object.keys(manifest.peerDependencies);
 
+const installed = Object.keys(manifest.dependencies ?? {});
+if (installed.length > 0) {
+  fail(`npm would install ${installed.join(', ')} beside the node. Move it to devDependencies and to LIBRARIES.`);
+}
 for (const name of Object.keys(LIBRARIES)) {
-  if (PROVIDED.includes(name)) fail(`${name} is bundled, so it must not be in "dependencies" as well`);
   if (!/^\d+\.\d+\.\d+$/.test(manifest.devDependencies[name] ?? '')) {
     fail(`${name} must be in devDependencies with an exact version, because that version is what users get.`);
   }
@@ -70,8 +84,15 @@ for (const name of Object.keys(LIBRARIES)) {
 
 fs.rmSync(vendor, { recursive: true, force: true });
 
-/** Folders of the packages that ended up in a bundle. */
-const packages = new Set();
+/** Folder of each package that ended up in a bundle, with the licence comments in its code. */
+const packages = new Map();
+
+/** Code that a package took from elsewhere has its notice in a comment, which esbuild drops. */
+const licenceComments = (file) => {
+  const source = fs.readFileSync(path.join(root, file), 'utf8').replaceAll('\r\n', '\n');
+  const comments = source.match(/\/\*[^]*?\*\/|(?:^[ \t]*\/\/.*\n?)+/gm) ?? [];
+  return comments.filter((comment) => /copyright|\(c\)|licen[cs]e/i.test(comment)).map((comment) => comment.trim());
+};
 
 for (const [name, file] of Object.entries(LIBRARIES)) {
   const { metafile } = await build({
@@ -96,8 +117,18 @@ for (const [name, file] of Object.entries(LIBRARIES)) {
   }
   for (const input of Object.keys(metafile.inputs)) {
     const folder = /^(?:.*\/)?node_modules\/(?:@[^/]+\/)?[^/]+/.exec(input);
-    if (folder) packages.add(folder[0]);
+    if (!folder) continue;
+    if (!packages.has(folder[0])) packages.set(folder[0], new Set());
+    for (const comment of licenceComments(input)) packages.get(folder[0]).add(comment);
   }
+}
+
+// npm puts another version of a package under the library that asks for it, and
+// the version named in package.json would then not be the one users get.
+for (const folder of packages.keys()) {
+  const { name, version } = JSON.parse(fs.readFileSync(path.join(root, folder, 'package.json'), 'utf8'));
+  const wanted = manifest.devDependencies[name];
+  if (wanted && wanted !== version) fail(`${folder} is ${version}, but devDependencies names ${wanted}`);
 }
 
 const compiled = fs
@@ -127,16 +158,24 @@ for (const file of compiled) {
   if (rewritten !== source) fs.writeFileSync(file, rewritten);
 }
 
+/** Some packages keep their licence in the last section of the README only. */
+const licenceInReadme = (folder) => {
+  const readme = path.join(root, folder, 'README.md');
+  const source = fs.existsSync(readme) ? fs.readFileSync(readme, 'utf8').replaceAll('\r\n', '\n') : '';
+  const section = /^(?:#+ *)?licen[cs]e\n(?:-+\n)?([^]*)/im.exec(source)?.[1].replace(/^\[.+\]: .+$/gm, '').trim();
+  return section?.includes('Copyright') ? section : undefined;
+};
+
 const notices = [...packages]
-  .map((folder) => {
+  .map(([folder, comments]) => {
     const { name, version, license } = JSON.parse(fs.readFileSync(path.join(root, folder, 'package.json'), 'utf8'));
     const texts = fs
       .readdirSync(path.join(root, folder))
       .filter((file) => /^(licen[cs]e|notice|copying)/i.test(file))
       .map((file) => fs.readFileSync(path.join(root, folder, file), 'utf8').trim());
-    const text = texts.join('\n\n') || LICENCE_TEXTS[name];
+    const text = texts.join('\n\n') || LICENCE_TEXTS[name] || licenceInReadme(folder);
     if (!text) fail(`${name}@${version} has no licence text`);
-    return { title: `${name}@${version} (${license})`, text };
+    return { title: `${name}@${version} (${license})`, text: [text, ...comments].join('\n\n') };
   })
   .sort((a, b) => (a.title < b.title ? -1 : 1));
 

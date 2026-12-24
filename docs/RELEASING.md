@@ -76,18 +76,25 @@ What that order buys, and what it refuses:
   older releases, installed as npm resolved them at the time, and the newest one
   on npm; it swaps in the packed archive in the same process and reads a page.
   CI runs it on every push and the release workflow runs it before `npm publish`.
-- **`linkedom` ships inside the package**, as `dist/vendor/linkedom.js`, written
-  by `scripts/bundle-libraries.mjs` during `npm run build`. npm does not update
-  it for users: a fix in it, or in a library under it, needs a release of this
-  package. It counts as a development dependency here, so `npm audit
-  --omit=dev` leaves it out and GitHub marks its alerts as development only,
-  although users run it.
+- **Every library ships inside the package**, as one file each in
+  `dist/vendor`, written by `scripts/bundle-libraries.mjs` during `npm run
+  build`. The package has no `dependencies`, so npm installs none beside it
+  and no library can move between two versions. The check above cannot replace
+  this: npm resolved the libraries again at every user's update, so a new
+  version of one could break updates to a release that had passed.
 
-  The other libraries stay normal dependencies on purpose, so that a new
-  installation gets their fixes without a release. The same failure can appear
-  when the folders under one of them change. The update check fails then: add
-  that library to `LIBRARIES` in the script, and move it to `devDependencies`
-  with an exact version.
+  npm does not update them for users: **a fix in one of them, or in a library
+  under it, needs a release of this package.** axios, `follow-redirects` and
+  `form-data` had several advisories in 2026. The last two sit under axios and
+  are named in `devDependencies` only so that the bundle gets the version we
+  choose and Dependabot proposes new ones, each in a pull request of its own as
+  for the five libraries. Other packages under them get no such proposal, so
+  before a release run `npm audit` and read what it says about the packages that
+  `dist/THIRD_PARTY_LICENSES.txt` lists. `npm audit --omit=dev` finds nothing,
+  because they all count as development dependencies here.
+
+  A new library goes into `LIBRARIES` in the script and into `devDependencies`
+  with an exact version; the build fails otherwise.
 - **Publishing is skipped when the version already exists on npm**, so a rerun
   after a failure later in the job can still reach the release step. npm refuses
   to republish a version, which would otherwise make every rerun fail.

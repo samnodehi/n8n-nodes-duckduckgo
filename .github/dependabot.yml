@@ -11,6 +11,17 @@ updates:
     groups:
       dev-dependencies:
         dependency-type: "development"
+        # These are part of the package (scripts/bundle-libraries.mjs), so a new
+        # version changes what users run. Each gets a pull request of its own.
+        # follow-redirects and form-data are the libraries under axios.
+        exclude-patterns:
+          - "@mozilla/readability"
+          - "axios"
+          - "follow-redirects"
+          - "form-data"
+          - "html-entities"
+          - "linkedom"
+          - "turndown"
     ignore:
       # eslint-plugin-n8n-nodes-base uses APIs removed in ESLint 10
       # (e.g. context.getFilename), so stay on ESLint 9 until the plugin
@@ -19,9 +30,7 @@ updates:
         versions: [">=10.0.0"]
       # linkedom 0.18.13 and later depend on css-select 7, which is ESM-only:
       # Jest cannot load it, so every suite that imports pageContent fails.
-      # scripts/bundle-libraries.mjs puts linkedom into the package, so a new
-      # version is also a change to what users run. Move it on purpose, together
-      # with the test setup.
+      # Move it on purpose, together with the test setup.
       - dependency-name: "linkedom"
         versions: [">=0.18.13"]
       # TypeScript 6 and the Jest 30 family are deferred for now (bleeding-edge
