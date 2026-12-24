@@ -57,6 +57,8 @@ An n8n community node for DuckDuckGo search. Search the web, find images, discov
 
 This is a self-hosted n8n node: n8n Cloud does not run community nodes that n8n has not verified. On n8n 3, [set one variable first](#n8n-3-allow-unverified-community-nodes).
 
+**Installing from the n8n interface needs n8n 1.93.0 or later.** On an older version, [see below](#n8n-before-1930).
+
 ### Via n8n Interface (recommended)
 
 1. Go to **Settings** → **Community Nodes**
@@ -79,6 +81,24 @@ n8n's [v3 breaking changes](https://docs.n8n.io/changelog/v30-breaking-changes) 
 ```bash
 npm install n8n-nodes-duckduckgo-search
 ```
+
+### n8n before 1.93.0
+
+We installed version 32.22.1 in a selection of n8n's own Docker images between 1.80.0 and 3.7.4, and ran it there:
+
+| n8n | Result |
+|---|---|
+| 1.93.0 and later | Installs from the n8n interface and runs |
+| 1.85 to 1.92 | The interface answers "Package could not be installed"; the command below works |
+| 1.84 and earlier | Does not load, because these versions lack a part of n8n that the node uses |
+
+Updating n8n is the better way. If you have to stay on 1.85 to 1.92, run this where n8n runs (in a container, as its `node` user), then restart n8n:
+
+```bash
+mkdir -p ~/.n8n/nodes && cd ~/.n8n/nodes && npm install --legacy-peer-deps n8n-nodes-duckduckgo-search
+```
+
+Those versions let npm fetch the newest `n8n-workflow` along with the node, and that one does not build there. The option leaves it out; n8n supplies its own copy.
 
 ---
 
