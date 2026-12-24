@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+- The README names the oldest n8n version: 1.93.0 to install from the interface, 1.85 to 1.92 with a command by hand, and none before that. Measured by installing and running 32.22.1 in a selection of n8n's Docker images between 1.80.0 and 3.7.4.
+
 ---
 
 ## [32.22.1] - 2026-12-23
